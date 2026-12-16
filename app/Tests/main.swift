@@ -1783,6 +1783,222 @@ func testKeeper() {
     check("the dated copy is still in its folder", fm.fileExists(atPath: src.appendingPathComponent("dated.jpg").path))
 }
 
+/// Bytes in regular files under a folder.
+func bytesUnder(_ dir: URL) -> Int {
+    var n = 0
+    if let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
+        for case let u as URL in e {
+            let v = try? u.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            if v?.isRegularFile == true, !u.lastPathComponent.hasPrefix("c.sqlite") { n += v?.fileSize ?? 0 }
+        }
+    }
+    return n
+}
+
+func testMove() {
+    print("\nmoving into a clean library")
+    guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
+    let fm = FileManager.default
+    func jpgs(_ d: URL) -> [String] {
+        ((try? fm.subpathsOfDirectory(atPath: d.path)) ?? []).filter { $0.hasSuffix(".jpg") }.sorted()
+    }
+    func setUp(_ name: String) -> (dir: URL, src: URL, out: URL, c: Catalog)? {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-move-\(name)-\(UUID().uuidString)")
+        let src = dir.appendingPathComponent("src"), out = dir.appendingPathComponent("out")
+        try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+        writeJPEG(src.appendingPathComponent("a.jpg"), seed: 61, side: 240, exifDate: "2022:03:01 09:00:00")
+        try? fm.copyItem(at: src.appendingPathComponent("a.jpg"), to: src.appendingPathComponent("a copy.jpg"))
+        writeJPEG(src.appendingPathComponent("b.jpg"), seed: 62, side: 240)                 // undated: nothing to write
+        writeScene(src.appendingPathComponent("s1.jpg"), seed: 63, side: 480, quality: 0.9, subjectAt: 0.4, exifDate: "2022:03:02 09:00:00")
+        writeScene(src.appendingPathComponent("s2.jpg"), seed: 63, side: 360, quality: 0.9, subjectAt: 0.4, exifDate: "2022:03:02 09:00:00")
+        guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { return nil }
+        try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                             st.bind(1, src.path).done(); st.finalize() }
+        _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        return (dir, src, out, c)
+    }
+
+    // removing originals once their copy is verified
+    do {
+        guard let (dir, src, out, c) = setUp("delete") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        eq("three photographs from five files", c.scalarInt("SELECT COUNT(*) FROM cluster;"), 3)
+        let before = bytesUnder(dir)
+        let mode = Act.Mode(move: true, removal: .delete)
+        let sp = Act.space(c, root: out.path, mode: mode, workers: 2)
+        check("moving asks for far less room than the library's size", sp.need < 600_000_000, "need \(sp.need)")
+        let r = try? Act.run(c, root: out.path, mode: mode, workers: 2)
+        eq("the identical extra goes first", r?.extras.moved, 1)
+        eq("the look-alike is left for a person to confirm", r?.extras.left, 1)
+        eq("two photographs are written with their dates", r?.written, 2)
+        eq("the one with nothing to write is renamed into place", r?.moved, 1)
+        eq("both originals leave once their copies are verified", r?.released, 2)
+        eq("nothing failed", r?.failed, 0)
+        eq("the clean library has the three photographs", jpgs(out).count, 3)
+        eq("only the unconfirmed look-alike is left behind", jpgs(src), ["s2.jpg"])
+        check("the space in use did not grow", bytesUnder(dir) <= before, "\(before) → \(bytesUnder(dir))")
+        check("every file in the library still decodes",
+              jpgs(out).allSatisfy { Extractor.extract(out.appendingPathComponent($0), isImage: true)?.pixelHash != nil })
+
+        // with the person's word, the look-alike goes too — its kept copy is safe in the library
+        var all = mode; all.lookAlikes = true
+        let r2 = try? Act.run(c, root: out.path, mode: all, workers: 2)
+        eq("a confirmed look-alike is removed", r2?.extras.moved, 1)
+        eq("and nothing is written twice", (r2?.written ?? 0) + (r2?.moved ?? 0), 0)
+        eq("the source is empty of photographs", jpgs(src), [])
+        eq("the library is unchanged", jpgs(out).count, 3)
+
+        // the catalog still lists originals that are no longer there: removing "what was
+        // written" now must not remove the only copies
+        let u = Act.undo(c, root: out.path)
+        eq("undo removes nothing whose original is gone", u.removed, 0)
+        eq("the file that was only renamed goes back where it was", u.movedBack, 1)
+        check("under its own name", fm.fileExists(atPath: src.appendingPathComponent("b.jpg").path))
+        eq("the two rewritten ones stay: they are the photographs now", u.onlyCopies, 2)
+        eq("and are still on disk", jpgs(out).count, 2)
+
+        // a rescan forgets the originals; saving again keeps what is there
+        _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        let r3 = try? Act.run(c, root: out.path, mode: mode, workers: 2)
+        eq("after a rescan the moved files are only copies", r3?.onlyCopies, 2)
+        eq("and the returned file moves in again", r3?.moved, 1)
+        eq("three photographs, none lost", jpgs(out).count, 3)
+    }
+
+    // sending originals to the Trash
+    do {
+        guard let (dir, src, out, c) = setUp("trash") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        let bin = dir.appendingPathComponent("bin")
+        try? fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        let toBin: (URL) throws -> URL = { u in
+            let d = bin.appendingPathComponent(UUID().uuidString + "-" + u.lastPathComponent)
+            try fm.moveItem(at: u, to: d); return d
+        }
+        let r = try? Act.run(c, root: out.path, mode: Act.Mode(move: true, removal: .trash, lookAlikes: true),
+                             workers: 2, trash: toBin, trashFolder: { _ in bin })
+        eq("both extras go", r?.extras.moved, 2)
+        eq("and both rewritten originals", r?.released, 2)
+        eq("four files are in the Trash", (try? fm.contentsOfDirectory(atPath: bin.path))?.count, 4)
+        eq("each recorded, so it can be put back", c.scalarInt("SELECT COUNT(*) FROM trashed WHERE trash_path != '';"), 4)
+        eq("the source holds no photographs", jpgs(src), [])
+        let back = Tidy.restore(c, trashFolder: { _ in bin })
+        eq("putting back returns all four", back.restored, 4)
+        eq("to where they were", jpgs(src), ["a copy.jpg", "a.jpg", "s1.jpg", "s2.jpg"])
+        eq("and the library is untouched by that", jpgs(out).count, 3)
+    }
+
+    // nothing leaves an Apple Photos library
+    do {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-move-lib-\(UUID().uuidString)")
+        let lib = dir.appendingPathComponent("My.photoslibrary/originals"), out = dir.appendingPathComponent("out")
+        try? fm.createDirectory(at: lib, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(lib.appendingPathComponent("L.jpg"), seed: 71, side: 240, exifDate: "2022:05:01 09:00:00")
+        try? fm.copyItem(at: lib.appendingPathComponent("L.jpg"), to: lib.appendingPathComponent("L2.jpg"))
+        writeJPEG(lib.appendingPathComponent("U.jpg"), seed: 72, side: 240)
+        guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { check("opens", false); return }
+        try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                             st.bind(1, lib.path).done(); st.finalize() }
+        _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        let r = try? Act.run(c, root: out.path, mode: Act.Mode(move: true, removal: .delete, lookAlikes: true), workers: 2)
+        eq("from a Photos library, photographs are copied", (r?.written ?? 0), 2)
+        eq("none is renamed out of it", r?.moved, 0)
+        eq("none is removed from it", (r?.released ?? 0) + (r?.extras.moved ?? 0), 0)
+        eq("its three files are all still there", jpgs(lib).count, 3)
+    }
+}
+
+func testSaveRules() {
+    print("\nwhere a clean library may go, and what a second save may remove")
+    guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
+    let fm = FileManager.default
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-rules-\(UUID().uuidString)")
+    let src = dir.appendingPathComponent("Photos"), out = dir.appendingPathComponent("out"), out2 = dir.appendingPathComponent("out2")
+    try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: dir) }
+    writeScene(src.appendingPathComponent("big.jpg"), seed: 81, side: 480, quality: 0.9, subjectAt: 0.4, exifDate: "2022:06:01 09:00:00")
+    writeScene(src.appendingPathComponent("small.jpg"), seed: 81, side: 360, quality: 0.9, subjectAt: 0.4, exifDate: "2022:06:01 09:00:00")
+    writeJPEG(src.appendingPathComponent("z.jpg"), seed: 82, side: 240, exifDate: "2022:06:02 09:00:00")
+    guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { check("opens", false); return }
+    try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                         st.bind(1, src.path).done(); st.finalize() }
+    _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+    _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+    func refused(_ root: String) -> String {
+        do { try Act.check(c, root: Act.canonicalRoot(root)); return "allowed" }
+        catch Act.Refusal.insideSource { return "inside" } catch Act.Refusal.containsSource { return "contains" }
+        catch Act.Refusal.otherLibrary { return "other" } catch { return "\(error)" }
+    }
+    func jpgs(_ d: URL) -> [String] {
+        ((try? fm.subpathsOfDirectory(atPath: d.path)) ?? []).filter { $0.hasSuffix(".jpg") }.sorted()
+    }
+
+    // audit R6: the same folder, spelled another way
+    eq("a destination inside a source is refused", refused(src.path + "/clean"), "inside")
+    let link = dir.appendingPathComponent("shortcut")
+    try? fm.createSymbolicLink(at: link, withDestinationURL: src)
+    eq("so is one reached through a link", refused(link.path + "/clean"), "inside")
+    let caseOnly = dir.appendingPathComponent("PHOTOS")
+    if fm.fileExists(atPath: caseOnly.path) {           // a case-insensitive disk, as most Macs have
+        eq("and one spelled in another case", refused(caseOnly.path + "/clean"), "inside")
+    }
+    let holder = dir.appendingPathComponent("holder"), inner = holder.appendingPathComponent("inner")
+    try? fm.createDirectory(at: holder, withIntermediateDirectories: true)
+    try? fm.createSymbolicLink(at: inner, withDestinationURL: src)
+    try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,1);")
+                         st.bind(1, inner.path).done(); st.finalize() }
+    check("a destination holding a source is refused", refused(dir.path) != "allowed")
+    try? c.transaction { try c.run("DELETE FROM source WHERE added_at = 1;") }
+    try? fm.removeItem(at: holder)
+    eq("a folder beside the source is fine", refused(out.path), "allowed")
+
+    eq("two photographs are saved", (try? Act.run(c, root: out.path, workers: 2))?.written, 2)
+    let first = jpgs(out)
+
+    // audit D10: a second destination is not allowed to wipe the first one's record
+    eq("a second destination is refused", refused(out2.path), "other")
+    eq("and the first library's record is whole", c.scalarInt("SELECT COUNT(*) FROM output WHERE state='verified';"), 2)
+    let r2 = try? Act.run(c, root: out2.path, replacing: true, workers: 2)
+    eq("with the person's word a new library is started", r2?.written, 2)
+    eq("the first library's files are not touched", jpgs(out), first)
+    eq("and it is no longer tracked", c.scalarInt("SELECT COUNT(*) FROM output WHERE root != '\(Act.canonicalRoot(out2.path))';"), 0)
+
+    // audit D9: a keeper change whose replacement cannot be written must not take the
+    // photograph out of the library
+    let small = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/small.jpg';")
+    let big = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/big.jpg';")
+    Pipeline.keep(c, small, siblings: [small, big])
+    _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+    let smallBytes = fm.contents(atPath: src.appendingPathComponent("small.jpg").path)
+    try? fm.removeItem(at: src.appendingPathComponent("small.jpg"))      // the new keeper cannot be read
+    let r3 = try? Act.run(c, root: out2.path, workers: 2)
+    eq("the replacement fails", r3?.failed, 1)
+    eq("and the copy it would have replaced is held back, not deleted", r3?.heldBack, 1)
+    eq("so the library still has both photographs", jpgs(out2).count, 2)
+    check("one of them set aside under its marker", jpgs(out2).contains { $0.contains(Act.retiredMarker) })
+    // the keeper comes back: the replacement is written, the old copy goes, the name is reused
+    try? smallBytes?.write(to: src.appendingPathComponent("small.jpg"))
+    let r4 = try? Act.run(c, root: out2.path, workers: 2)
+    eq("once it can be written it is", r4?.written, 1)
+    eq("nothing is held back any more", r4?.heldBack, 0)
+    eq("the library has one file per photograph again", jpgs(out2).count, 2)
+    check("under plain names", !jpgs(out2).contains { $0.contains(Act.retiredMarker) || $0.contains("_2.") }, "\(jpgs(out2))")
+
+    // audit D6: one file under two names is not two copies
+    let twin = src.appendingPathComponent("z twin.jpg")
+    try? fm.linkItem(at: src.appendingPathComponent("z.jpg"), to: twin)
+    _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2); _ = try? Pipeline.cluster(c, radius: 4)
+    let bin = dir.appendingPathComponent("bin"); try? fm.createDirectory(at: bin, withIntermediateDirectories: true)
+    let tr = Tidy.run(c, trash: { u in let d = bin.appendingPathComponent(u.lastPathComponent); try fm.moveItem(at: u, to: d); return d })
+    check("a second name for the kept file is not removed as its duplicate",
+          tr.reasons.contains { $0.contains("another name") }, "\(tr)")
+    check("both names are still there", fm.fileExists(atPath: twin.path) && fm.fileExists(atPath: src.appendingPathComponent("z.jpg").path))
+}
+
 func testAreas() {
     print("\nworked-out places, by area")
     func row(_ id: Int, _ la: Double, _ lo: Double, _ t: String = "2019:07:14 12:00:00") -> Manual.Row {
@@ -2191,6 +2407,8 @@ testGuide()
 testSnapshot()
 testTidy()
 testKeeper()
+testMove()
+testSaveRules()
 testAreas()
 testActRules()
 testGazetteer()

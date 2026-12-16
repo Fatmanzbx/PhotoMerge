@@ -18,6 +18,7 @@ enum Tidy {
         /// The same bytes as the kept copy, or the same pixels: nothing is lost with it.
         /// False for a look-alike — resized, re-compressed — which a person confirms.
         var identical = true
+        var keptID = 0
     }
 
     struct Plan: Equatable {
@@ -34,16 +35,22 @@ enum Tidy {
         path.lowercased().contains(".photoslibrary/")
     }
 
-    static func plan(_ c: Catalog) -> Plan {
+    /// `rewriting`: the kept copy is about to be written with the group's date and
+    /// place (a move into a clean library), so an extra that holds them is not the
+    /// only record — it is offered, as a look-alike a person confirms, not refused.
+    static func plan(_ c: Catalog, rewriting: Bool = false) -> Plan {
         var p = Plan()
         if let st = try? c.prepare("""
             SELECT d.file_id, fd.path, fd.sha256, fk.path, fk.sha256, fd.size,
                    (fd.captured_at IS NOT NULL AND fk.captured_at IS NULL)
                    OR (fd.lat IS NOT NULL AND fk.lat IS NULL)
                    OR (fd.make IS NOT NULL AND fk.make IS NULL AND fk.model IS NULL),
-                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256) OR (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash)
+                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256) OR (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash),
+                   k.file_id
             FROM member d JOIN file fd ON fd.id = d.file_id
-            JOIN member k ON k.cluster_id = d.cluster_id AND k.role = 'canonical'
+            JOIN member k ON k.cluster_id = d.cluster_id AND k.role IN ('canonical','companion')
+                         AND (k.role = 'canonical') = (fd.kind IS NOT 'video' OR NOT EXISTS
+                             (SELECT 1 FROM member x WHERE x.cluster_id = d.cluster_id AND x.role = 'companion'))
             JOIN file fk ON fk.id = k.file_id
             WHERE d.role = 'duplicate'
               AND d.file_id NOT IN (SELECT t.file_id FROM trashed t WHERE t.original = fd.path)
@@ -52,59 +59,101 @@ enum Tidy {
             while st.step() {
                 let path = st.text(1) ?? ""
                 if isInsidePhotosLibrary(path) { p.inPhotosLibrary += 1; continue }
-                if st.int(6) != 0 { p.richer += 1; continue }
+                let richer = st.int(6) != 0
+                if richer && !rewriting { p.richer += 1; continue }
                 p.candidates.append(Candidate(fileID: st.int(0), path: path, sha: st.text(2),
                                               keptPath: st.text(3) ?? "", keptSha: st.text(4), bytes: st.int(5),
-                                              identical: st.int(7) != 0))
+                                              identical: st.int(7) != 0 && !richer, keptID: st.int(8)))
             }
             st.finalize()
         }
         return p
     }
 
-    struct Report: Equatable { var moved = 0, skipped = 0, bytes = 0; var reasons: [String] = [] }
+    struct Report: Equatable { var moved = 0, skipped = 0, bytes = 0
+                               /// Look-alikes left where they are, for want of a person's word.
+                               var left = 0, leftBytes = 0
+                               var reasons: [String] = [] }
 
     /// The Trash a file on that volume goes to.
     static func systemTrash(_ u: URL) -> URL? {
         try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: u, create: false)
     }
 
+    /// Move a file to the system Trash; where it went.
+    static func systemTrashItem(_ u: URL) throws -> URL {
+        var out: NSURL?
+        try FileManager.default.trashItem(at: u, resultingItemURL: &out)
+        return (out as URL?) ?? u
+    }
+
+    /// Record a file sent to the Trash, with where it went left blank until known: a
+    /// crash in between must not leave a file in the Trash that Restore forgot.
+    /// Catalogs made by 1.0.0 could give a deleted file's id to a new file; a record
+    /// already held under this id for another file is moved aside, not replaced
+    /// (audit R7).
+    static func note(_ c: Catalog, fileID: Int, sha: String?, original: String, trashPath: String) {
+        try? c.transaction {
+            let aside = try c.prepare("UPDATE trashed SET file_id = (SELECT MIN(MIN(file_id), 0) - 1 FROM trashed) WHERE file_id = ? AND original != ?;")
+            aside.bind(1, fileID).bind(2, original).done(); aside.finalize()
+            let st = try c.prepare("INSERT OR REPLACE INTO trashed(file_id, sha, original, trash_path, at) VALUES(?,?,?,?,?);")
+            st.bind(1, fileID).bind(2, sha).bind(3, original).bind(4, trashPath)
+              .bind(5, Date().timeIntervalSince1970).done(); st.finalize()
+        }
+    }
+
     /// `trash` moves a file and returns where it went — the system Trash by
     /// default; tests pass a folder of their own (and `trashFolder` naming it) so
     /// they never touch the real one.
+    ///
+    /// `removal: .delete` removes for good and records nothing: there is nothing to
+    /// put back. `identicalOnly` leaves look-alikes where they are and counts them.
     static func run(_ c: Catalog,
-                    trash: (URL) throws -> URL = { u in
-                        var out: NSURL?
-                        try FileManager.default.trashItem(at: u, resultingItemURL: &out)
-                        return (out as URL?) ?? u
-                    },
+                    removal: Act.Removal = .trash, identicalOnly: Bool = false, rewriting: Bool = false,
+                    stop: Ingest.Stop = Ingest.Stop(),
+                    trash: (URL) throws -> URL = systemTrashItem,
                     trashFolder: (URL) -> URL? = systemTrash,
                     progress: (Int, Int) -> Void = { _, _ in }) -> Report {
         reconcile(c, trashFolder: trashFolder)
         var r = Report()
-        let candidates = plan(c).candidates
+        let candidates = plan(c, rewriting: rewriting).candidates
         var keptHash: [String: String?] = [:]      // a kept copy is checked once, not once per duplicate
+        /// The kept copy has already been moved into the clean library: it is safe if
+        /// the file written there is still exactly as it was verified.
+        func keptInLibrary(_ id: Int) -> Bool {
+            guard let st = try? c.prepare("SELECT root, target, written_sha FROM output WHERE file_id = ? AND state = 'verified';") else { return false }
+            defer { st.finalize() }
+            st.bind(1, id)
+            guard st.step(), let root = st.text(0), let target = st.text(1), let sha = st.text(2) else { return false }
+            return Extractor.shaOfFile((root as NSString).appendingPathComponent(target)) == sha
+        }
         for (n, cand) in candidates.enumerated() {
+            if stop.isSet { break }
             progress(n, candidates.count)
             func skip(_ why: String) { r.skipped += 1; r.reasons.append("\((cand.path as NSString).lastPathComponent): \(why)") }
+            if identicalOnly, !cand.identical { r.left += 1; r.leftBytes += cand.bytes; continue }
+            // Two names for one file — a hard link, a folder catalogued twice under
+            // different spellings — are not two copies: removing "the extra" would
+            // remove the photograph (audit D6).
+            if let a = Act.fileKey(cand.path), a == Act.fileKey(cand.keptPath) { skip("it is the kept copy under another name"); continue }
             let kept = keptHash[cand.keptPath] ?? { let h = Extractor.shaOfFile(cand.keptPath); keptHash[cand.keptPath] = h; return h }()
-            guard let kept, kept == cand.keptSha else { skip("its kept copy is missing or has changed"); continue }
+            if kept == nil, FileManager.default.fileExists(atPath: cand.keptPath) == false, keptInLibrary(cand.keptID) {
+                // gone from its folder because it is in the clean library, verified
+            } else {
+                guard let kept, kept == cand.keptSha else { skip("its kept copy is missing or has changed"); continue }
+            }
             guard let own = Extractor.shaOfFile(cand.path) else { skip("it is already gone"); continue }
             guard own == cand.sha else { skip("it has changed since it was read"); continue }
-            // Recorded before the move, with where it went left blank until known: a
-            // crash in between must not leave a file in the Trash that Restore forgot.
-            func note(_ trashPath: String) {
-                try? c.transaction {
-                    let st = try c.prepare("INSERT OR REPLACE INTO trashed(file_id, sha, original, trash_path, at) VALUES(?,?,?,?,?);")
-                    st.bind(1, cand.fileID).bind(2, cand.sha).bind(3, cand.path).bind(4, trashPath)
-                      .bind(5, Date().timeIntervalSince1970).done(); st.finalize()
-                }
+            if removal == .delete {
+                do { try FileManager.default.removeItem(atPath: cand.path); r.moved += 1; r.bytes += cand.bytes }
+                catch { skip("could not be removed: \(error.localizedDescription)") }
+                continue
             }
-            note("")
+            note(c, fileID: cand.fileID, sha: cand.sha, original: cand.path, trashPath: "")
             do {
                 let dest = try trash(URL(fileURLWithPath: cand.path))
                 Crash.point("tidy.moved")
-                note(dest.path)
+                note(c, fileID: cand.fileID, sha: cand.sha, original: cand.path, trashPath: dest.path)
                 r.moved += 1; r.bytes += cand.bytes
             } catch { forget(c, cand.fileID); skip("could not be moved: \(error.localizedDescription)") }
         }
@@ -162,7 +211,7 @@ enum Tidy {
         }
     }
 
-    private static func forget(_ c: Catalog, _ id: Int) {
+    static func forget(_ c: Catalog, _ id: Int) {
         try? c.transaction { let st = try c.prepare("DELETE FROM trashed WHERE file_id = ?;")
                              st.bind(1, id).done(); st.finalize() }
     }
