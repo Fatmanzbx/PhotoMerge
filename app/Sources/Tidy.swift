@@ -90,6 +90,8 @@ enum Tidy {
     }
 
     struct Report: Equatable { var moved = 0, skipped = 0, bytes = 0
+                               /// The files this run moved, so one Undo puts back just these.
+                               var movedIDs: [Int] = []
                                /// Look-alikes left where they are, for want of a person's word.
                                var left = 0, leftBytes = 0
                                var reasons: [String] = [] }
@@ -131,13 +133,15 @@ enum Tidy {
                     removal: Act.Removal = .trash, identicalOnly: Bool = false, rewriting: Bool = false,
                     lookAlikesOnly: Bool = false, requireKeptInLibrary: Bool = false,
                     holdEvidence: Bool = false, heldOnly: Bool = false,
+                    only: Set<Int>? = nil,
                     stop: Ingest.Stop = Ingest.Stop(),
                     trash: (URL) throws -> URL = systemTrashItem,
                     trashFolder: (URL) -> URL? = systemTrash,
                     progress: (Int, Int) -> Void = { _, _ in }) -> Report {
         reconcile(c, trashFolder: trashFolder)
         var r = Report()
-        let candidates = plan(c, rewriting: rewriting).candidates
+        // `only`: one group's extras, from its own button
+        let candidates = plan(c, rewriting: rewriting).candidates.filter { only?.contains($0.fileID) ?? true }
         var keptHash: [String: String?] = [:]      // a kept copy is checked once, not once per duplicate
         func keptInLibrary(_ id: Int) -> Bool { Tidy.keptInLibrary(c, id) != nil }
         for (n, cand) in candidates.enumerated() {
@@ -174,7 +178,7 @@ enum Tidy {
             guard let own = Extractor.shaOfFile(cand.path) else { skip(L("it is already gone")); continue }
             guard own == cand.sha else { skip(L("it has changed since it was read")); continue }
             if removal == .delete {
-                do { try FileManager.default.removeItem(atPath: cand.path); Crash.point("tidy.moved"); r.moved += 1; r.bytes += cand.bytes }
+                do { try FileManager.default.removeItem(atPath: cand.path); Crash.point("tidy.moved"); r.moved += 1; r.bytes += cand.bytes; r.movedIDs.append(cand.fileID) }
                 catch { skip(L("could not be removed: \(error.localizedDescription)")) }
                 continue
             }
@@ -183,7 +187,7 @@ enum Tidy {
                 let dest = try trash(URL(fileURLWithPath: cand.path))
                 Crash.point("tidy.moved")
                 note(c, fileID: cand.fileID, sha: cand.sha, original: cand.path, trashPath: dest.path)
-                r.moved += 1; r.bytes += cand.bytes
+                r.moved += 1; r.bytes += cand.bytes; r.movedIDs.append(cand.fileID)
             } catch { forget(c, cand.fileID); skip(L("could not be moved: \(error.localizedDescription)")) }
         }
         return r

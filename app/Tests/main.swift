@@ -2457,6 +2457,36 @@ func testReview4() {
         check("inside a source, not 'start a new library here'", inside)
     }
 
+    // one folder, two photographs each with an extra copy: one group's button
+    // moves only its own extra, and putting back returns only that one
+    do {
+        guard let (dir, src, _, c) = fresh("group-trash") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(src.appendingPathComponent("a.jpg"), seed: 471, side: 240, exifDate: "2022:03:01 09:00:00")
+        writeJPEG(src.appendingPathComponent("b.jpg"), seed: 472, side: 240, exifDate: "2022:03:02 09:00:00")
+        try? fm.copyItem(at: src.appendingPathComponent("a.jpg"), to: src.appendingPathComponent("a copy.jpg"))
+        try? fm.copyItem(at: src.appendingPathComponent("b.jpg"), to: src.appendingPathComponent("b copy.jpg"))
+        analyse(c)
+        let bin = dir.appendingPathComponent("bin")
+        try? fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        let toBin: (URL) throws -> URL = { u in
+            let d = bin.appendingPathComponent(UUID().uuidString + "-" + u.lastPathComponent); try fm.moveItem(at: u, to: d); return d
+        }
+        eq("a single folder's duplicates are found", Tidy.plan(c).candidates.count, 2)
+        let aGroup = c.scalarInt("SELECT cluster_id FROM member m JOIN file f ON f.id = m.file_id WHERE f.path LIKE '%/a.jpg';")
+        let aExtras = Set(Tidy.plan(c).candidates.map(\.fileID).filter {
+            c.scalarInt("SELECT cluster_id FROM member WHERE file_id = \($0);") == aGroup })
+        let first = Tidy.run(c, only: aExtras, trash: toBin, trashFolder: { _ in bin })
+        let second = Tidy.run(c, trash: toBin, trashFolder: { _ in bin })
+        eq("one group's button moves its one extra", first.moved, 1)
+        eq("the other goes with the button for all", second.moved, 1)
+        eq("one copy of each photograph stays", files(src).count, 2)
+        check("one of them a's", files(src).contains { $0.hasPrefix("a") } && files(src).contains { $0.hasPrefix("b") })
+        let back = Tidy.restore(c, only: Set(second.movedIDs), trashFolder: { _ in bin })
+        eq("undoing the last puts back only what it moved", back.restored, 1)
+        eq("so b's extra is back and a's is still in the Trash", files(src).filter { $0.hasPrefix("b") }.count + files(src).filter { $0.hasPrefix("a") }.count * 10, 12)
+    }
+
     // 10. a value holding "{0}" is shown as it is
     eq("filled in one pass", Lang.fill("{0} and {1}", ["trip {1}.jpg", "b"]), "trip {1}.jpg and b")
     let name = "trip {0}.jpg"

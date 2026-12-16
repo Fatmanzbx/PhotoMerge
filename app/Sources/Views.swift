@@ -462,6 +462,12 @@ struct GroupDetail: View {
         group.files.filter { $0.role == "canonical" } + group.files.filter { $0.role == "companion" }
     }
     private var leftOut: [Engine.FileRow] { group.files.filter { $0.role == "duplicate" } }
+    /// The extras Tidy will move: never one in a Photos library, or one holding what
+    /// its kept copy lacks.
+    private var trashable: [Tidy.Candidate] {
+        let ids = Set(leftOut.map(\.id))
+        return engine.tidyPlan.candidates.filter { ids.contains($0.fileID) }
+    }
     private var clip: Engine.FileRow? { group.files.first { $0.role == "companion" } }
 
     /// The copies a person can choose between, in a fixed order: the number beside
@@ -522,7 +528,28 @@ struct GroupDetail: View {
                 .overlay(RoundedRectangle(cornerRadius: D.Radius.card).strokeBorder(D.keep.opacity(0.45), lineWidth: 1))
 
                 if !leftOut.isEmpty {
-                    SectionLabel(text: L("Left out · \(byteString(group.wasted))"))
+                    HStack {
+                        SectionLabel(text: L("Left out · \(byteString(group.wasted))"))
+                        Spacer()
+                        // this group's extras, now: to the Trash, ⌘Z puts them back
+                        if !trashable.isEmpty {
+                            Button { engine.tidy(only: Set(trashable.map(\.fileID))) } label: {
+                                Label(trashable.count == leftOut.count ? L("Move this group's extras to the Trash")
+                                                                       : L("Move \(trashable.count) of them to the Trash"),
+                                      systemImage: "trash")
+                            }
+                            .disabled(engine.progress.running)
+                            .help(L("The copy being kept stays where it is. ⌘Z or the Trash puts them back."))
+                        }
+                    }
+                    // not while a rescan is under way: what was just moved is not counted yet
+                    if trashable.count < leftOut.count, !engine.progress.running {
+                        Text(trashable.isEmpty
+                             ? L("These stay where they are: each is in your Photos library, or holds a date, a place or a camera name the kept copy lacks. Saving a clean library carries that over.")
+                             : L("The others stay where they are: each is in your Photos library, or holds a date, a place or a camera name the kept copy lacks."))
+                            .font(.system(size: 15)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     VStack(spacing: D.Space.s) {
                         ForEach(leftOut, id: \.id) { f in
                             CopyRow(file: f, group: group, number: number(f), choose: choose)

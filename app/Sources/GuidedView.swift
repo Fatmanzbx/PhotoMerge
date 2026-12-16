@@ -41,7 +41,9 @@ struct StepBar: View {
         case .duplicates: return engine.stats.assets > 0 && engine.undecidedEdits == 0
         case .places:     return engine.stats.assets > 0 && engine.missingSettled
                               && engine.audit.isEmpty && engine.ballots.isEmpty
-        case .save:       return engine.writtenCount > 0 || engine.tidied > 0
+        // done once something is saved, or every extra copy is in the Trash — one
+        // group's button alone does not finish the step
+        case .save:       return engine.writtenCount > 0 || (engine.tidied > 0 && engine.tidyPlan.candidates.isEmpty)
         }
     }
     private func reachable(_ s: Guide.Step) -> Bool {
@@ -295,6 +297,7 @@ struct TroubleCard: View {
 
 struct DuplicatesStep: View {
     @EnvironmentObject var engine: Engine
+    @State private var confirmTrash = false
     @State private var showSetting = false
 
     var body: some View {
@@ -320,6 +323,23 @@ struct DuplicatesStep: View {
             GroupsView().frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             StepFooter(note: footerNote) {
+                // the extras can go from here, a folder on its own included: to the Trash,
+                // where each can be put back (asked for: delete duplicates without saving)
+                let p = engine.tidyPlan
+                if !p.candidates.isEmpty {
+                    Button { confirmTrash = true } label: {
+                        Label(L("Move extras to the Trash…"), systemImage: "trash")
+                    }
+                    .disabled(engine.progress.running)
+                    .help(L("The extra copies go to the Trash; the copy being kept of each stays. ⌘Z or the Trash puts them back."))
+                    .confirmationDialog(L("Move \(p.candidates.count) extra cop\(p.candidates.count == 1 ? "y" : "ies") to the Trash?"),
+                                        isPresented: $confirmTrash, titleVisibility: .visible) {
+                        Button(L("Move to the Trash")) { engine.tidy() }
+                        Button(L("Cancel"), role: .cancel) {}
+                    } message: {
+                        Text(trashMessage(p))
+                    }
+                }
                 if engine.undecidedEdits > 0 {
                     Button(L("Keep them all as separate photos")) { engine.keepAllSeparate() }
                         .disabled(engine.progress.running)
@@ -337,6 +357,21 @@ struct DuplicatesStep: View {
         .id(s.files)
     }
 
+    /// What the Trash button will and will not move.
+    private func trashMessage(_ p: Tidy.Plan) -> String {
+        var t = L("\(byteString(p.bytes)) in \(p.candidates.count) file\(p.candidates.count == 1 ? "" : "s"). The copy being kept of each stays where it is. You can put them back with ⌘Z, or from the Trash until it is emptied.")
+        if p.richer > 0 {
+            t += L(" \(p.richer) more stay where they are: each holds a date, a place or a camera name the kept copy lacks.")
+        }
+        if p.inPhotosLibrary > 0 {
+            t += L(" \(p.inPhotosLibrary) inside your Photos library stay: delete those in Photos.")
+        }
+        if engine.undecidedEdits > 0 {
+            t += L(" Edited copies you have not decided on are not touched.")
+        }
+        return t
+    }
+
     private var title: String {
         let s = engine.stats
         if s.duplicates > 0 {
@@ -347,7 +382,7 @@ struct DuplicatesStep: View {
     private var detail: String {
         // Kept to two lines: at the default window size a longer heading left no room
         // for a single review card. The keep rule is in each group, and in Help.
-        L("Each photo keeps its best copy and gathers its date, time zone and place from all its copies. Nothing is removed until you save.")
+        L("Each photo keeps its best copy and gathers its date, time zone and place from all its copies. Nothing is removed until you save, or move extras to the Trash.")
     }
     private var footerNote: String? {
         let n = engine.undecidedEdits

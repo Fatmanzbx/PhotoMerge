@@ -820,7 +820,8 @@ final class Engine: ObservableObject {
     /// Tidy reads every duplicate and its kept copy to be sure of them; on a real
     /// library that is minutes of disk work, so it runs off the main actor with
     /// progress, and the window stays alive (review finding 8).
-    func tidy() {
+    /// `only`: the extras of one group (its own button); nil for every group.
+    func tidy(only: Set<Int>? = nil) {
         guard let c = catalog, task == nil else { return }
         progress = Progress(stage: "tidying", running: true)
         // Stop is honoured between files (audit R20: the bar said "stopping" and the
@@ -828,7 +829,7 @@ final class Engine: ObservableObject {
         stop = Ingest.Stop()
         let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = Tidy.run(c, stop: stop, trash: Engine.trashItem, trashFolder: Engine.trashFolder) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
+            let r = Tidy.run(c, only: only, stop: stop, trash: Engine.trashItem, trashFolder: Engine.trashFolder) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
@@ -836,7 +837,9 @@ final class Engine: ObservableObject {
                     + L("Moved \(r.moved) extra cop\(r.moved == 1 ? "y" : "ies") (\(byteString(r.bytes))) to the Trash")
                     + (r.skipped > 0 ? L("; left \(r.skipped) that had changed") : "") + L(". ⌘Z puts them back.")
                 if r.moved > 0 {
-                    self.undoManager.registerUndo(withTarget: self) { eng in eng.putBack() }
+                    // just what this click moved: an earlier tidy is a separate ⌘Z
+                    let moved = Set(r.movedIDs)
+                    self.undoManager.registerUndo(withTarget: self) { eng in eng.putBack(only: moved) }
                     self.undoManager.setActionName(L("Move duplicates to the Trash"))
                     self.undoTick += 1
                 }
@@ -846,14 +849,14 @@ final class Engine: ObservableObject {
         }
     }
 
-    func putBack() {
+    func putBack(only: Set<Int>? = nil) {
         guard let c = catalog else { return }
-        if task != nil { Task { @MainActor in await self.whenIdle(); self.putBack() }; return }
+        if task != nil { Task { @MainActor in await self.whenIdle(); self.putBack(only: only) }; return }
         progress = Progress(stage: "restoring", running: true)
         stop = Ingest.Stop()
         let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = Tidy.restore(c, stop: stop, trashFolder: Engine.trashFolder)
+            let r = Tidy.restore(c, only: only, stop: stop, trashFolder: Engine.trashFolder)
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
