@@ -1955,6 +1955,12 @@ func testSaveRules() {
     try? c.transaction { try c.run("DELETE FROM source WHERE added_at = 1;") }
     try? fm.removeItem(at: holder)
     eq("a folder beside the source is fine", refused(out.path), "allowed")
+    // an interrupted Undo leaves the folders it emptied: they are not "files already there"
+    try? fm.createDirectory(at: out.appendingPathComponent("2022/06"), withIntermediateDirectories: true)
+    eq("empty folders do not make a destination occupied", refused(out.path), "allowed")
+    try? Data("x".utf8).write(to: out.appendingPathComponent("2022/06/mine.txt"))
+    check("a file of the person's own does", refused(out.path).contains("already has files"))
+    try? fm.removeItem(at: out)
 
     eq("two photographs are saved", (try? Act.run(c, root: out.path, workers: 2))?.written, 2)
     let first = jpgs(out)
@@ -2248,6 +2254,16 @@ if args.count > 3, args[1] == "actc" {
     let r = try Act.run(try Catalog(url: URL(fileURLWithPath: args[2])), root: args[3], workers: Ingest.workers)
     print("planned \(r.planned), written \(r.written), already \(r.alreadyDone), failed \(r.failed)")
     for (f, why) in r.failures { print("  FAILED \((f as NSString).lastPathComponent): \(why)") }
+    exit(0)
+}
+// `movec <catalog> <out>` — the same, building the library out of the originals and
+// removing each once its copy is verified. Only ever run on a drawn library.
+if args.count > 3, args[1] == "movec" {
+    let r = try Act.run(try Catalog(url: URL(fileURLWithPath: args[2])), root: args[3],
+                        mode: Act.Mode(move: true, removal: .delete, lookAlikes: true), workers: Ingest.workers)
+    print("extras \(r.extras.moved), written \(r.written), renamed \(r.moved), released \(r.released), already \(r.alreadyDone), failed \(r.failed), not released \(r.notReleased)")
+    for (f, why) in r.failures { print("  FAILED \((f as NSString).lastPathComponent): \(why)") }
+    for w in r.extras.reasons { print("  extra: " + w) }
     exit(0)
 }
 if args.count > 3, args[1] == "undoc" {

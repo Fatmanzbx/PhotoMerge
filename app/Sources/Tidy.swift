@@ -145,7 +145,7 @@ enum Tidy {
             guard let own = Extractor.shaOfFile(cand.path) else { skip("it is already gone"); continue }
             guard own == cand.sha else { skip("it has changed since it was read"); continue }
             if removal == .delete {
-                do { try FileManager.default.removeItem(atPath: cand.path); r.moved += 1; r.bytes += cand.bytes }
+                do { try FileManager.default.removeItem(atPath: cand.path); Crash.point("tidy.moved"); r.moved += 1; r.bytes += cand.bytes }
                 catch { skip("could not be removed: \(error.localizedDescription)") }
                 continue
             }

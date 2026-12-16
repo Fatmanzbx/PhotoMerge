@@ -300,10 +300,7 @@ enum Act {
     /// manifest being wiped without a word (audit D10).
     static func check(_ c: Catalog, root: String, replacing: Bool = false) throws {
         let known = c.scalarInt("SELECT COUNT(*) FROM output WHERE root = '\(root.replacingOccurrences(of: "'", with: "''"))';")
-        if known == 0, let names = try? FileManager.default.contentsOfDirectory(atPath: root),
-           names.contains(where: { !$0.hasPrefix(".") }) {
-            throw Refusal.notEmpty(root)
-        }
+        if known == 0, holdsFiles(root) { throw Refusal.notEmpty(root) }
         if !replacing, let other = otherLibrary(c, root: root) { throw Refusal.otherLibrary(other) }
         let r = root + "/"
         let above = Set(ancestors(root).compactMap(fileKey))
@@ -318,6 +315,19 @@ enum Act {
                 if let own, ancestors(s).contains(where: { fileKey($0) == own }) { throw Refusal.containsSource(s + "/") }
             }
         }
+    }
+
+    /// Does the folder hold any file a person would see? Empty folders do not count:
+    /// an Undo that was interrupted leaves the year folders it had emptied, and the
+    /// next save into the same place was refused as "not empty".
+    static func holdsFiles(_ root: String) -> Bool {
+        guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: root),
+                                                        includingPropertiesForKeys: [.isDirectoryKey],
+                                                        options: [.skipsHiddenFiles]) else { return false }
+        for case let u as URL in walk {
+            if (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true { return true }
+        }
+        return false
     }
 
     /// Another destination this catalog has written files to, if any.
@@ -777,6 +787,9 @@ enum Act {
 
                 do {
                     try? fm.removeItem(atPath: partial)                 // a leftover from a crash
+                    // exiftool's own working file, if the run before was killed while it
+                    // wrote: left in place, exiftool refuses to write this file again
+                    try? fm.removeItem(atPath: partial + "_exiftool_tmp")
                     try fm.copyItem(atPath: j.source, toPath: partial)  // an APFS clone when it can be
                 } catch { fail("could not copy: \(error.localizedDescription)"); continue }
 
@@ -819,6 +832,7 @@ enum Act {
                     if !mayLeave { inPhotos = true }
                     else if Extractor.shaOfFile(j.source) == j.sha {
                         do { try release(c, fileID: j.fileID, source: j.source, sha: j.sha, removal: mode.removal, trash: trash)
+                             Crash.point("act.released")
                              freed = j.size }
                         catch { stuck = true }
                     } else { stuck = true }

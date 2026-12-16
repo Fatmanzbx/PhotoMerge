@@ -258,7 +258,7 @@ struct AddStep: View {
         panel.canChooseDirectories = true; panel.canChooseFiles = false
         panel.allowsMultipleSelection = true; panel.treatsFilePackagesAsDirectories = false
         panel.prompt = "Add"
-        panel.message = "Choose folders to tidy. They are only read, never changed."
+        panel.message = "Choose folders to tidy. They are only read; nothing changes until you choose how to save."
         if panel.runModal() == .OK, !panel.urls.isEmpty {
             panel.urls.forEach(engine.addSource)
             engine.analyse()
@@ -545,7 +545,7 @@ struct SaveStep: View {
                 StepHeading(title: "Save the result", detail: summary)
                 HStack(alignment: .top, spacing: D.Space.m) {
                     option(.copy, icon: "square.and.arrow.down.on.square", title: "Save a clean library",
-                           text: "A new folder with one file per photo — duplicates left out, dates, time zones and places written in. Your originals stay exactly as they are.")
+                           text: "A new folder with one file per photo — duplicates left out, dates, time zones and places written in. Keep your originals, or, if space is short, move them in so the disk never fills.")
                     option(.tidy, icon: "trash", title: "Tidy in place",
                            text: "Move the extra copies to the Trash, where you can put them back. Nothing else changes.")
                 }

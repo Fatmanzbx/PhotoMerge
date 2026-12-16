@@ -7,6 +7,7 @@ import AppKit
 struct WriteView: View {
     @EnvironmentObject var engine: Engine
     @State private var confirmUndo = false
+    @State private var confirmMove = false
 
     var body: some View {
         if engine.stats.assets == 0 {
@@ -16,6 +17,7 @@ struct WriteView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: D.Space.l) {
                     intro
+                    originals
                     destination
                     if let s = engine.actSummary { summary(s) }
                     options
@@ -33,9 +35,68 @@ struct WriteView: View {
         VStack(alignment: .leading, spacing: D.Space.xs) {
             Text("A merged copy of your library")
                 .font(.system(size: 28, weight: .semibold))
-            Text("One file per photograph — the best copy, with every duplicate left out — named by when it was taken, with the dates, timezones and places worked out here written into it. Your originals are never modified: this is a new folder, and every file in it is read back and checked against its original before it counts as written.")
+            Text("One file per photograph — the best copy, with every duplicate left out — named by when it was taken, with the dates, timezones and places worked out here written into it. It is a new folder, and every file in it is read back and checked against its original before it counts as written. Below, you choose what happens to the originals.")
                 .font(.system(size: 18)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Copy or move. A copy needs the library's size again; a nearly full disk has no
+    /// such room, so the originals can instead leave as their clean copies arrive.
+    private var originals: some View {
+        let m = engine.actMode
+        func set(_ move: Bool, _ removal: Act.Removal) {
+            var n = m; n.move = move; n.removal = removal; n.lookAlikes = false; engine.setActMode(n)
+        }
+        func row(_ on: Bool, _ title: String, _ text: String, _ pick: @escaping () -> Void) -> some View {
+            Button(action: pick) {
+                HStack(alignment: .firstTextBaseline, spacing: D.Space.s) {
+                    Image(systemName: on ? "largecircle.fill.circle" : "circle")
+                        .foregroundStyle(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: 20, weight: .medium)).foregroundStyle(.primary)
+                        Text(text).font(.system(size: 15)).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        let x = engine.moveExtras
+        return VStack(alignment: .leading, spacing: D.Space.s) {
+            SectionLabel(text: "Your originals")
+            Card {
+                VStack(alignment: .leading, spacing: D.Space.m) {
+                    row(!m.move, "Keep them — make a copy",
+                        "Nothing in your folders changes. Needs free space for the whole clean library.") { set(false, .trash) }
+                    row(m.move && m.removal == .delete, "Move — remove each original once its copy is checked",
+                        "Uses the least space: the space in use stays about level, and ends lower by the extra copies. Removed originals do not go to the Trash and cannot be brought back.") { set(true, .delete) }
+                    row(m.move && m.removal == .trash, "Move — send originals to the Trash",
+                        "You can put them back. The Trash keeps their space until you empty it, so this needs about as much free space as a copy.") { set(true, .trash) }
+                    if m.move {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 6) {
+                            line("doc.on.doc", "\(x.identical) identical extra cop\(x.identical == 1 ? "y is" : "ies are") removed first (\(byteString(x.bytes)))", show: x.identical > 0)
+                            if x.lookAlikes > 0 {
+                                Toggle(isOn: Binding(get: { engine.actMode.lookAlikes },
+                                                     set: { var n = engine.actMode; n.lookAlikes = $0; engine.actMode = n; engine.refreshActSummary() })) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Also remove \(x.lookAlikes) extra cop\(x.lookAlikes == 1 ? "y that only looks" : "ies that only look") the same (\(byteString(x.lookAlikeBytes)))")
+                                        Text("Resized or re-compressed versions of a photo whose best copy is kept. Left off, they stay in their folders untouched. Look through them in Review first if you are unsure.")
+                                            .font(.system(size: 15)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                .toggleStyle(.switch)
+                            }
+                            line("photo.on.rectangle", "\(x.inPhotos) extra cop\(x.inPhotos == 1 ? "y" : "ies") inside a Photos library stay there — nothing is ever taken out of one", show: x.inPhotos > 0)
+                            line("arrow.triangle.2.circlepath", "A move that is stopped can be continued: every step is recorded before it is taken.", show: true)
+                        }
+                    }
+                }
+                .disabled(engine.progress.running)
+            }
         }
     }
 
@@ -52,6 +113,14 @@ struct WriteView: View {
                     if let e = engine.actError {
                         Text(e).font(.system(size: 15)).foregroundStyle(D.attention)
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if engine.outputRoot != nil, engine.actSpace.need > 0 {
+                        Text("Needs about \(byteString(engine.actSpace.need)) free here; \(byteString(engine.actSpace.free)) is free.")
+                            .font(.system(size: 15)).foregroundStyle(.secondary)
+                    }
+                    if let other = engine.actOtherLibrary, !engine.actReplacing {
+                        Text("This catalog already keeps track of a clean library in \((other as NSString).lastPathComponent). Starting another here stops tracking that one: its files stay, but it can no longer be continued or removed from here.")
+                            .font(.system(size: 15)).foregroundStyle(D.attention).fixedSize(horizontal: false, vertical: true)
+                        Button("Start a new library here") { engine.replaceLibrary() }
                     }
                 }
                 Spacer()
@@ -147,13 +216,20 @@ struct WriteView: View {
     private var actions: some View {
         HStack(spacing: D.Space.m) {
             Button {
-                engine.startWrite()
+                if engine.actMode.move { confirmMove = true } else { engine.startWrite() }
             } label: {
-                Label(engine.writtenCount > 0 ? "Continue writing" : "Write merged copy",
+                Label(engine.actMode.move ? (engine.writtenCount > 0 ? "Continue moving…" : "Move into the clean library…")
+                                          : (engine.writtenCount > 0 ? "Continue writing" : "Write merged copy"),
                       systemImage: "square.and.arrow.down")
             }
             .buttonStyle(.bigProminent).controlSize(.extraLarge)
-            .disabled(engine.outputRoot == nil || engine.actError != nil || engine.progress.running)
+            .disabled(engine.outputRoot == nil || engine.actError != nil || engine.progress.running
+                      || (engine.actOtherLibrary != nil && !engine.actReplacing))
+            .confirmationDialog(moveQuestion, isPresented: $confirmMove, titleVisibility: .visible) {
+                Button(engine.actMode.removal == .delete ? "Move and remove originals" : "Move, originals to the Trash",
+                       role: .destructive) { engine.startWrite() }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text(moveDetail) }
 
             if let r = engine.outputRoot, engine.writtenCount > 0 {
                 Button("Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: r)) }
@@ -169,6 +245,22 @@ struct WriteView: View {
                 }
             }
         }
+    }
+
+    private var moveQuestion: String {
+        "Move your photos into \(engine.outputRoot.map { ($0 as NSString).lastPathComponent } ?? "the clean library")?"
+    }
+
+    private var moveDetail: String {
+        let m = engine.actMode, x = engine.moveExtras
+        let extras = x.identical + (m.lookAlikes ? x.lookAlikes : 0)
+        var t = m.removal == .delete
+            ? "Each original is removed for good once its clean copy has been written and checked. This cannot be undone."
+            : "Each original goes to the Trash once its clean copy has been written and checked. You can put them back until the Trash is emptied."
+        if extras > 0 { t += " \(extras) extra cop\(extras == 1 ? "y goes" : "ies go") first." }
+        if !m.lookAlikes, x.lookAlikes > 0 { t += " \(x.lookAlikes) look-alike\(x.lookAlikes == 1 ? "" : "s") stay where they are." }
+        t += " Sidecar and other files that are not photos are left in place."
+        return t
     }
 
     private func failures(_ r: Act.Report) -> some View {

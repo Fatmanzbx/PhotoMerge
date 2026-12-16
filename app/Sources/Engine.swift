@@ -570,10 +570,24 @@ final class Engine: ObservableObject {
     @Published var actReport: Act.Report?
     @Published var actError: String?
     @Published var writtenCount = 0
+    /// Copy, or move — and if move, how originals leave. Stored with the catalog.
+    @Published var actMode = Act.Mode.copy
+    /// Room the save needs at the destination, and room there is.
+    @Published var actSpace: (need: Int, free: Int) = (0, 0)
+    /// Another clean library this catalog tracks, when the chosen destination is new.
+    @Published var actOtherLibrary: String?
+    /// The person has said the other library may be let go.
+    @Published var actReplacing = false
+    /// What a move would take out of the source folders first.
+    @Published var moveExtras: (identical: Int, lookAlikes: Int, bytes: Int, lookAlikeBytes: Int, inPhotos: Int) = (0, 0, 0, 0, 0)
 
     func loadAct() {
         guard let c = catalog else { return }
         outputRoot = c.setting("output_root").map(Act.canonicalRoot)
+        if let j = c.setting("act_mode"), let m = try? JSONDecoder().decode(Act.Mode.self, from: Data(j.utf8)) {
+            actMode = m
+            actMode.lookAlikes = false        // asked for each time, never remembered
+        }
         if let j = c.setting("act_options"), let o = try? JSONDecoder().decode(Act.Options.self, from: Data(j.utf8)) {
             actOptions = o
         }
@@ -586,14 +600,22 @@ final class Engine: ObservableObject {
         writtenCount = outputRoot.map { r in
             c.scalarInt("SELECT COUNT(*) FROM output WHERE state='verified' AND root='\(r.replacingOccurrences(of: "'", with: "''"))';")
         } ?? 0
-        actError = nil
+        actError = nil; actOtherLibrary = nil
+        let mode = actMode
         if let r = outputRoot {
             do {
-                try Act.check(c, root: r)
-                let (need, free) = Act.space(c, root: r)
-                if need > free { throw Act.Refusal.noSpace(need: need, free: free) }
+                do { try Act.check(c, root: r, replacing: actReplacing) }
+                catch Act.Refusal.otherLibrary(let other) { actOtherLibrary = other }
+                actSpace = Act.space(c, root: r, options: opts, mode: mode, workers: Engine.workers)
+                if actSpace.need > actSpace.free {
+                    throw mode.move ? Act.Refusal.noSpaceToMove(need: actSpace.need, free: actSpace.free, viaTrash: mode.removal == .trash)
+                                    : Act.Refusal.noSpace(need: actSpace.need, free: actSpace.free)
+                }
             } catch { actError = "\(error)" }
         }
+        let tp = Tidy.plan(c, rewriting: true)
+        let same = tp.candidates.filter(\.identical), alike = tp.candidates.filter { !$0.identical }
+        moveExtras = (same.count, alike.count, same.reduce(0) { $0 + $1.bytes }, alike.reduce(0) { $0 + $1.bytes }, tp.inPhotosLibrary)
         Task.detached(priority: .userInitiated) { [weak self] in
             let sm = Act.summary(c, options: opts)
             await MainActor.run { self?.actSummary = sm }
@@ -606,6 +628,16 @@ final class Engine: ObservableObject {
         refreshActSummary()
     }
 
+    func setActMode(_ m: Act.Mode) {
+        actMode = m
+        if let c = catalog, let d = try? JSONEncoder().encode(m) { c.setSetting("act_mode", String(decoding: d, as: UTF8.self)) }
+        refreshActSummary()
+    }
+
+    /// Let the other clean library go: its files stay, its record is dropped when the
+    /// next save starts.
+    func replaceLibrary() { actReplacing = true; refreshActSummary() }
+
     func chooseDestination() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false
@@ -615,20 +647,23 @@ final class Engine: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url, let c = catalog else { return }
         outputRoot = Act.canonicalRoot(url.path)
         c.setSetting("output_root", outputRoot!)
+        actReplacing = false
         refreshActSummary()
     }
 
     func startWrite() {
-        guard let c = catalog, let root = outputRoot, task == nil, actError == nil else { return }
-        progress = Progress(stage: "writing", running: true)
+        guard let c = catalog, let root = outputRoot, task == nil, actError == nil,
+              actOtherLibrary == nil || actReplacing else { return }
+        progress = Progress(stage: actMode.move ? "moving" : "writing", running: true)
         notice = nil; actReport = nil
         stop = Ingest.Stop()
-        let (stop, opts) = (self.stop, actOptions)
+        let (stop, opts, mode, replacing) = (self.stop, actOptions, actMode, actReplacing)
         task = Task.detached(priority: .userInitiated) { [weak self] in
             var report: Act.Report? = nil
             var err: String? = nil
             do {
-                report = try Act.run(c, root: root, options: opts, workers: Engine.workers, stop: stop) { d, t in
+                report = try Act.run(c, root: root, options: opts, mode: mode, replacing: replacing,
+                                     workers: Engine.workers, stop: stop) { d, t in
                     Task { @MainActor in self?.progress.done = d; self?.progress.total = t }
                 }
             } catch { err = "\(error)" }
@@ -638,12 +673,29 @@ final class Engine: ObservableObject {
                 self.progress.stage = stop.isSet ? "cancelled" : "written"
                 self.task = nil
                 self.actReport = report; self.actError = err
-                if let r = report {
+                self.actReplacing = false
+                if let r = report, mode.move {
+                    let n = r.written + r.moved
+                    let gone = r.extras.moved + r.released
+                    var t = "Moved \(n) photo\(n == 1 ? "" : "s") into \((root as NSString).lastPathComponent)"
+                    if gone > 0 {
+                        t += mode.removal == .trash ? "; \(gone) original\(gone == 1 ? "" : "s") and extra copies are in the Trash"
+                                                    : "; removed \(gone) original\(gone == 1 ? "" : "s") and extra copies (\(byteString(r.extras.bytes + r.releasedBytes)))"
+                    }
+                    if r.extras.left > 0 { t += "; \(r.extras.left) look-alike\(r.extras.left == 1 ? "" : "s") left where they are" }
+                    if r.leftInPhotos > 0 { t += "; \(r.leftInPhotos) copied from your Photos library, which is never changed" }
+                    if r.failed > 0 { t += " — \(r.failed) could not be written and stay where they were" }
+                    if r.notReleased > 0 { t += "; \(r.notReleased) original\(r.notReleased == 1 ? "" : "s") could not be removed" }
+                    self.notice = t + "."
+                } else if let r = report {
                     self.notice = "Wrote \(r.written) verified file\(r.written == 1 ? "" : "s") to \((root as NSString).lastPathComponent)"
                         + (r.failed > 0 ? " — \(r.failed) could not be written" : "")
+                        + (r.heldBack > 0 ? "; \(r.heldBack) earlier cop\(r.heldBack == 1 ? "y is" : "ies are") kept until the replacement can be written" : "")
                         + ". Your originals were not touched."
                 }
                 self.refreshActSummary()
+                // the folders have changed under the catalog: read them again
+                if let r = report, mode.move, r.moved + r.released + r.extras.moved > 0 { self.loadTidy(); self.analyse() }
             }
         }
     }
@@ -661,9 +713,11 @@ final class Engine: ObservableObject {
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
                 self.notice = "Removed \(u.removed) written file\(u.removed == 1 ? "" : "s")"
                     + (u.keptChanged > 0 ? "; kept \(u.keptChanged) you have changed since" : "")
-                    + (u.onlyCopies > 0 ? "; kept \(u.onlyCopies) whose originals are gone" : "") + ". Originals untouched."
+                    + (u.movedBack > 0 ? "; moved \(u.movedBack) back where \(u.movedBack == 1 ? "it" : "they") came from" : "")
+                    + (u.onlyCopies > 0 ? "; kept \(u.onlyCopies) whose originals are gone" : "") + "."
                 self.actReport = nil
                 self.refreshActSummary()
+                if u.movedBack > 0 { self.analyse() }
             }
         }
     }

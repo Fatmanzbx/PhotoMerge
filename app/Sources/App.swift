@@ -252,9 +252,9 @@ struct SidebarFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Divider().padding(.bottom, D.Space.xs)
-            Label("Originals protected", systemImage: "lock.shield")
+            Label("Read-only until you save", systemImage: "lock.shield")
                 .font(.system(size: 15)).foregroundStyle(.secondary)
-            Text("Only ever writes new copies")
+            Text("Reviewing touches no file")
                 .font(.system(size: 15)).foregroundStyle(.tertiary)
         }
         .padding(.horizontal, D.Space.m)
@@ -354,7 +354,7 @@ struct StatusBar: View {
                      ? "Stopped. Everything read so far is kept — Analyse (⌘R) reads only the rest."
                      : p.stage == "written"
                      ? "Finished writing. Every file was read back and verified; your originals were not touched."
-                     : "Your originals are never modified. The merged copy is a separate folder you choose."))
+                     : "Reading and reviewing change no file. Saving does only what you choose there."))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                 Spacer()
                 Text("\(engine.workerCount) cores")
@@ -374,6 +374,7 @@ struct StatusBar: View {
         case "resolving": return "Working out dates and places"
         case "stopping":  return "Stopping after the current batch…"
         case "writing":   return "Writing and verifying the merged copy"
+        case "moving":    return "Moving into the clean library, checking each file"
         default:          return s.capitalized
         }
     }

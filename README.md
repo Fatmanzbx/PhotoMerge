@@ -6,8 +6,9 @@
 Google Takeout, old backup drives — into one clean library: every photo exactly once,
 the best copy of each, with the right date, time zone and place written into it.
 
-PhotoMerge runs entirely on your Mac. It never connects to the internet, never changes
-the files you give it, and every choice it makes — or you make — can be undone.
+PhotoMerge runs entirely on your Mac. It never connects to the internet, changes nothing
+in your folders until you save, and then does only what you choose: a copy beside your
+originals, or — when disk space is short — a move that never needs the library's size again.
 
 ## What it does
 
@@ -65,8 +66,10 @@ Requires macOS 14 or later and Xcode (for SwiftUI's macro plugin). See
 
 ## Principles
 
-- **Your originals are never modified.** Results go to a new folder you choose, or extra
-  copies go to the Trash — never anything inside a Photos library, which would damage it.
+- **Your originals are safe by default.** Reading and reviewing change no file. Saving
+  makes a copy in a new folder unless you choose otherwise. If space is short you can move
+  instead: each original leaves only after its clean copy is written and checked, and
+  removing originals outright asks first. Nothing inside a Photos library is ever moved.
 - **Read beats estimated, and estimated says so.** A guess that looks like a measurement is
   worse than a gap.
 - **When the evidence can't decide, you do** — and every decision can be taken back (⌘Z).

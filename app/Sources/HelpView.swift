@@ -53,14 +53,16 @@ enum HelpContent {
         What you enter only fills gaps: a date or GPS a file records is never replaced.
         """),
         .init(id: "save", title: "Saving the result", icon: "square.and.arrow.down", body: """
-        **Save a clean library** writes a new folder with one file per photo, named by when it was taken (2019/07/20190714_120000.jpg), duplicates left out, and dates, time zones and places written into each file. Every file is read back and checked against its original before it counts. Your originals are not changed.
+        **Save a clean library** writes a new folder with one file per photo, named by when it was taken (2019/07/20190714_120000.jpg), duplicates left out, and dates, time zones and places written into each file. Every file is read back and checked against its original before it counts.
+
+        You choose what happens to the originals. **Keep them** makes a copy and changes nothing in your folders; it needs free space for the whole clean library. **Move** is for when space is short: extra copies are removed first, and each original leaves only after its clean copy has been written and checked, so the space in use stays about level. Originals can be removed outright (least space, cannot be brought back) or sent to the Trash (can be put back, but the Trash keeps their space until emptied). Copies that only look the same are removed only if you say so. A move that is stopped can be continued. Nothing is ever taken out of a Photos library.
 
         **Tidy in place** moves the extra copies to the Trash, where you can put them back. A copy is moved only if the one being kept is still there and unchanged, so the last copy of a photo is never moved. Photos inside a Photos library are never moved — that would damage the library.
         """),
         .init(id: "undo", title: "Undo and safety", icon: "arrow.uturn.backward", body: """
         **⌘Z undoes** any choice — a correction, a time zone, what you filled in, the copy to keep, moving copies to the Trash — and ⇧⌘Z redoes it.
 
-        PhotoMerge never changes a file you added. Its decisions are kept in its own catalog, and only *Save* writes anything: a new folder, or extras moved to the Trash.
+        Reading and reviewing never change a file you added. Decisions are kept in PhotoMerge's own catalog, and only *Save* does anything to your folders — and only what you choose there: a new folder beside your originals, your originals moved into it, or extras moved to the Trash. Removing originals outright is the one choice that cannot be undone, and it asks first.
         """),
         .init(id: "privacy", title: "Privacy", icon: "lock.shield", body: """
         PhotoMerge works entirely on your Mac. It does not connect to the internet, send photos anywhere, or use an online service to recognise places or faces. Place names come from a list inside the app.

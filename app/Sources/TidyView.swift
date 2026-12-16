@@ -3,6 +3,7 @@ import SwiftUI
 /// Tidy in place: the extra copies to the Trash, restorable.
 struct TidyView: View {
     @EnvironmentObject var engine: Engine
+    @State private var confirm = false
 
     var body: some View {
         let p = engine.tidyPlan
@@ -16,11 +17,18 @@ struct TidyView: View {
                         .font(.system(size: 26, weight: .semibold))
                     Text("Each goes to the Trash only if the copy being kept is still there and unchanged — the last copy of a photo is never moved. You can put them back from here, with ⌘Z, or from the Trash itself.")
                         .font(.system(size: 18)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button { engine.tidy() } label: {
-                        Label("Move \(p.candidates.count) to the Trash", systemImage: "trash")
+                    Button { confirm = true } label: {
+                        Label("Move \(p.candidates.count) to the Trash…", systemImage: "trash")
                     }
                     .buttonStyle(.bigProminent).controlSize(.extraLarge)
                     .disabled(engine.progress.running)
+                    .confirmationDialog("Move \(p.candidates.count) extra cop\(p.candidates.count == 1 ? "y" : "ies") to the Trash?",
+                                        isPresented: $confirm, titleVisibility: .visible) {
+                        Button("Move to the Trash") { engine.tidy() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("\(byteString(p.bytes)) in \(p.candidates.count) file\(p.candidates.count == 1 ? "" : "s"). The copy being kept of each stays where it is. You can put them back from here until the Trash is emptied.")
+                    }
                 }
                 if p.inPhotosLibrary > 0 {
                     Label {
