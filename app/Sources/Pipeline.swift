@@ -42,14 +42,14 @@ enum Pipeline {
 
     static func cluster(_ c: Catalog, radius: Int) throws -> ClusterReport {
         let items = imageItems(c)
-        let rep = Clusterer.cluster(items, radius: radius, decisions: decisions(c, items))
+        let rep = Clusterer.cluster(items, radius: radius, decisions: decisions(c, items.map { ($0.id, $0.sha) }))
 
         // Videos take tier D: duration + sampled frames. A video whose duration
         // could not be read is still an asset — it just cannot be matched.
         var vids: [Clusterer.Video] = []
         var unmatchable: [(id: Int, bytes: Int)] = []
         if let st = try? c.prepare("""
-            SELECT id, duration, frames, size, width, height, thumb, captured_at, intact
+            SELECT id, duration, frames, size, width, height, thumb, captured_at, intact, sha256
             FROM file WHERE state='extracted' AND kind='video' ORDER BY id;
             """) {
             while st.step() {
@@ -59,11 +59,11 @@ enum Pipeline {
                     frames: VideoExtractor.unpack(st.blob(2)),
                     bytes: st.int(3), pixels: st.int(4) * st.int(5),
                     thumb: st.blob(6).map { [UInt8]($0) }, capturedAt: st.text(7),
-                    damaged: !st.isNull(8) && st.int(8) == 0))
+                    damaged: !st.isNull(8) && st.int(8) == 0, sha: st.text(9)))
             }
             st.finalize()
         }
-        let vrep = Clusterer.clusterVideos(vids)
+        let vrep = Clusterer.clusterVideos(vids, decisions: decisions(c, vids.map { ($0.id, $0.sha) }))
 
         // Live Photos: a still and its clip are one photograph (Companions).
         var meta: [Int: (cid: String?, path: String)] = [:]
@@ -169,7 +169,8 @@ enum Pipeline {
                     return (v.id, n == 0
                         ? (h.byYou && g.members.count > 1 ? "kept: you chose this copy"
                            : String(format: "kept: %.1fs, %d KB — most pixels in this group", v.duration, v.bytes / 1024))
-                        : "duplicate: same recording — duration and all sampled frames agree")
+                        : g.method == "exact" ? "duplicate: byte-identical"
+                        : "duplicate: same recording — you said so")
                 })
             }
             for u in unmatchable {
@@ -179,7 +180,7 @@ enum Pipeline {
 
             try c.run("DELETE FROM pair;")
             let pi = try c.prepare("INSERT OR REPLACE INTO pair(a, b, distance, outcome, mae_hi, mae_lo) VALUES(?,?,?,?,?,?);")
-            for pr in rep.pairs {
+            for pr in rep.pairs + vrep.pairs {
                 pi.bind(1, pr.a).bind(2, pr.b).bind(3, pr.distance).bind(4, pr.outcome.rawValue)
                   .bind(5, pr.maeHi).bind(6, pr.maeLo).done(); pi.reset()
             }
@@ -199,7 +200,7 @@ enum Pipeline {
     }
 
     /// Stored verdicts, translated from content hashes to this run's file ids.
-    static func decisions(_ c: Catalog, _ items: [Clusterer.Item]) -> [Clusterer.PairKey: Bool] {
+    static func decisions(_ c: Catalog, _ items: [(id: Int, sha: String?)]) -> [Clusterer.PairKey: Bool] {
         var idOf: [String: Int] = [:]
         for it in items { if let s = it.sha, idOf[s] == nil { idOf[s] = it.id } }
         var out: [Clusterer.PairKey: Bool] = [:]

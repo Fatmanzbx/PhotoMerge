@@ -179,7 +179,8 @@ enum Tidy {
 
     /// Put trashed copies back where they were — never over a file that has since
     /// taken the name. `only` restores just those files.
-    static func restore(_ c: Catalog, only: Set<Int>? = nil, trashFolder: (URL) -> URL? = systemTrash) -> RestoreReport {
+    static func restore(_ c: Catalog, only: Set<Int>? = nil, stop: Ingest.Stop = Ingest.Stop(),
+                        trashFolder: (URL) -> URL? = systemTrash) -> RestoreReport {
         reconcile(c, trashFolder: trashFolder)
         var r = RestoreReport()
         var rows: [(Int, String, String)] = []
@@ -189,6 +190,7 @@ enum Tidy {
         }
         let fm = FileManager.default
         for (id, original, inTrash) in rows where only?.contains(id) ?? true {
+            if stop.isSet { break }
             if fm.fileExists(atPath: original) { r.occupied += 1; continue }
             guard fm.fileExists(atPath: inTrash) else { r.missing += 1; forget(c, id); continue }
             do {

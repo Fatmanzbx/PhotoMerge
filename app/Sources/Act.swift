@@ -1040,7 +1040,8 @@ enum Act {
     /// since (edited, re-tagged) is left alone and reported. One whose original is gone
     /// is the photograph now: if it was moved here unchanged it is moved back to where
     /// it came from; otherwise it stays, and is reported.
-    static func undo(_ c: Catalog, root givenRoot: String, progress: (Int, Int) -> Void = { _, _ in }) -> UndoReport {
+    static func undo(_ c: Catalog, root givenRoot: String, stop: Ingest.Stop = Ingest.Stop(),
+                     progress: (Int, Int) -> Void = { _, _ in }) -> UndoReport {
         let root = canonicalRoot(givenRoot)
         var r = UndoReport()
         var rows: [(Int, String, String?, String, String?)] = []
@@ -1053,6 +1054,7 @@ enum Act {
         let fm = FileManager.default
         var dirs = Set<String>()
         for (n, (id, target, sha, source, sourceSha)) in rows.enumerated() {
+            if stop.isSet { return r }                 // what is left stays recorded; Undo again continues
             progress(n, rows.count)
             let path = (root as NSString).appendingPathComponent(target)
             guard fm.fileExists(atPath: path) else { r.missing += 1; forget(c, id); continue }

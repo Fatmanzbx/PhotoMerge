@@ -201,6 +201,7 @@ final class Engine: ObservableObject {
                 self.loadAudit()
                 self.loadFill()
                 self.loadTidy()
+                self.loadAct()        // the Save step's counts follow the folders as just read
             }
         }
     }
@@ -411,7 +412,10 @@ final class Engine: ObservableObject {
     // MARK: boundary cases
 
     struct ReviewPair: Identifiable {
-        struct Side { let id: Int; let path: String; let w: Int; let h: Int; let bytes: Int; let capturedAt: String? }
+        struct Side { let id: Int; let path: String; let w: Int; let h: Int; let bytes: Int; let capturedAt: String?
+                      /// A video's length; nil for a still.
+                      var seconds: Double? = nil }
+        var isVideo: Bool { a.seconds != nil }
         let a: Side, b: Side
         let distance: Int
         let outcome: Clusterer.Pair.Outcome
@@ -429,7 +433,8 @@ final class Engine: ObservableObject {
         if let st = try? c.prepare("""
             SELECT p.a, p.b, p.distance, p.outcome, p.mae_hi, p.mae_lo,
                    fa.path, fa.width, fa.height, fa.size, fa.captured_at,
-                   fb.path, fb.width, fb.height, fb.size, fb.captured_at
+                   fb.path, fb.width, fb.height, fb.size, fb.captured_at,
+                   fa.kind = 'video', fa.duration, fb.duration
             FROM pair p JOIN file fa ON fa.id = p.a JOIN file fb ON fb.id = p.b
             WHERE p.outcome IN ('variant', 'youSame', 'youDifferent')
             ORDER BY CASE p.outcome WHEN 'variant' THEN 0 ELSE 1 END, p.mae_hi;
@@ -438,9 +443,11 @@ final class Engine: ObservableObject {
                 guard let o = Clusterer.Pair.Outcome(rawValue: st.text(3) ?? "") else { continue }
                 out.append(ReviewPair(
                     a: .init(id: st.int(0), path: st.text(6) ?? "", w: st.int(7), h: st.int(8),
-                             bytes: st.int(9), capturedAt: st.text(10)),
+                             bytes: st.int(9), capturedAt: st.text(10),
+                             seconds: st.int(16) != 0 && !st.isNull(17) ? st.double(17) : nil),
                     b: .init(id: st.int(1), path: st.text(11) ?? "", w: st.int(12), h: st.int(13),
-                             bytes: st.int(14), capturedAt: st.text(15)),
+                             bytes: st.int(14), capturedAt: st.text(15),
+                             seconds: st.int(16) != 0 && !st.isNull(18) ? st.double(18) : nil),
                     distance: st.int(2), outcome: o,
                     maeHi: st.isNull(4) ? nil : st.double(4),
                     maeLo: st.isNull(5) ? nil : st.double(5)))
@@ -514,7 +521,7 @@ final class Engine: ObservableObject {
                 self?.previewPlaces()
             }
             let items = Pipeline.imageItems(c)
-            let pv = Preview.radii(items, Engine.radiusChoices, decisions: Pipeline.decisions(c, items))
+            let pv = Preview.radii(items, Engine.radiusChoices, decisions: Pipeline.decisions(c, items.map { ($0.id, $0.sha) }))
             await MainActor.run { self?.radiusPreview = pv }
         }
     }
@@ -674,6 +681,7 @@ final class Engine: ObservableObject {
                 self.task = nil
                 self.actReport = report; self.actError = err
                 self.actReplacing = false
+                self.actMode.lookAlikes = false              // asked for each run, never carried over
                 if let r = report, mode.move {
                     let n = r.written + r.moved
                     let gone = r.extras.moved + r.released
@@ -682,6 +690,7 @@ final class Engine: ObservableObject {
                         t += mode.removal == .trash ? "; \(gone) original\(gone == 1 ? "" : "s") and extra copies are in the Trash"
                                                     : "; removed \(gone) original\(gone == 1 ? "" : "s") and extra copies (\(byteString(r.extras.bytes + r.releasedBytes)))"
                     }
+                    if r.parked > 0 { t += "; \(r.parked) look-alike\(r.parked == 1 ? "" : "s") moved to “\(((r.parkFolder ?? "") as NSString).lastPathComponent)” for you to check" }
                     if r.extras.left > 0 { t += "; \(r.extras.left) look-alike\(r.extras.left == 1 ? "" : "s") left where they are" }
                     if r.leftInPhotos > 0 { t += "; \(r.leftInPhotos) copied from your Photos library, which is never changed" }
                     if r.failed > 0 { t += " — \(r.failed) could not be written and stay where they were" }
@@ -706,8 +715,10 @@ final class Engine: ObservableObject {
         // a run still going (the rescan Tidy starts, say) is waited for, not ignored
         if task != nil { Task { @MainActor in await self.whenIdle(); self.undoWrite() }; return }
         progress = Progress(stage: "removing", running: true)
+        stop = Ingest.Stop()
+        let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let u = Act.undo(c, root: root) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
+            let u = Act.undo(c, root: root, stop: stop) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
@@ -810,8 +821,10 @@ final class Engine: ObservableObject {
         guard let c = catalog else { return }
         if task != nil { Task { @MainActor in await self.whenIdle(); self.putBack() }; return }
         progress = Progress(stage: "restoring", running: true)
+        stop = Ingest.Stop()
+        let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = Tidy.restore(c)
+            let r = Tidy.restore(c, stop: stop)
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
@@ -1058,9 +1071,17 @@ final class Engine: ObservableObject {
     @Published var audit: [AuditRow] = []
     @Published var corrected = 0
 
+    /// Counts loads of the cards. While one is under way the cards on screen name the
+    /// groups of the grouping before, and a press would correct whichever photographs
+    /// now carry those numbers (audit R18): `correct` waits, and a slow load that is
+    /// overtaken by a newer one does not put its cards back.
+    private var auditLoad = 0, auditLoaded = 0
+
     func loadAudit() {
         guard let c = catalog else { return }
         loadTimeline()
+        auditLoad += 1
+        let token = auditLoad
         Task.detached(priority: .utility) { [weak self] in
             let res = Resolver.resolve(Pipeline.claims(c), picks: Pipeline.picks(c),
                                        params: Pipeline.params(c), fixes: Pipeline.fixes(c), rules: Pipeline.rules(c), manual: Manual.load(c)).out
@@ -1077,7 +1098,10 @@ final class Engine: ObservableObject {
                                 after: Resolver.wallClock(i, offset: Resolver.offsetSeconds(f.expected)))
             }
             let n = res.filter { $0.zoneSource == "you corrected it" }.count
-            await MainActor.run { self?.audit = rows; self?.corrected = n }
+            await MainActor.run {
+                guard let self, token == self.auditLoad else { return }
+                self.audit = rows; self.corrected = n; self.auditLoaded = token
+            }
         }
     }
 
@@ -1085,7 +1109,7 @@ final class Engine: ObservableObject {
     /// stands and the clock moves — or, with `keepClock`, the clock stands and the
     /// moment moves, for a camera that showed local time under a wrongly stamped zone.
     func correct(_ rows: [AuditRow], keepClock: Bool = false) {
-        guard let c = catalog, !progress.running else { return }
+        guard let c = catalog, !progress.running, auditLoaded == auditLoad else { return }
         snapshotForUndo(rows.count == 1 ? "Correct a time zone" : "Correct \(rows.count) time zones")
         Pipeline.fix(c, rows.map { ($0.finding.clusterID, $0.finding.expected) }, keepClock: keepClock)
         reresolve()

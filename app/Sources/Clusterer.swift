@@ -80,6 +80,7 @@ enum Clusterer {
         var thumb: [UInt8]? = nil
         var capturedAt: String? = nil
         var damaged = false
+        var sha: String? = nil
     }
 
     /// Containers round differently, so an exact duration match is too strict.
@@ -100,12 +101,23 @@ enum Clusterer {
         return true
     }
 
-    /// Group videos. Same separation guard as stills: two clips recorded at different
-    /// instants are different recordings however alike they look.
-    static func clusterVideos(_ vids: [Video]) -> Report {
+    /// Group videos. Byte-identical files are one recording. Two different files of
+    /// the same length whose sampled frames agree are *probably* one recording
+    /// re-encoded — but a fixed camera filming two events, or two dark clips with
+    /// different sound, look exactly the same to three frames (audit D4). So such a
+    /// pair is never joined on the machine's word: it is put to the person, and joined
+    /// or kept apart as they say. Two clips recorded at different instants are
+    /// different recordings however alike they look.
+    static func clusterVideos(_ vids: [Video], decisions: [PairKey: Bool] = [:]) -> Report {
         var r = Report(groups: [])
         guard !vids.isEmpty else { return r }
         var ds = DisjointSet(vids.count)
+
+        var bySha: [String: Int] = [:]
+        for (i, v) in vids.enumerated() {
+            guard let s = v.sha else { continue }
+            if let j = bySha[s] { ds.union(j, i); r.tierA += 1 } else { bySha[s] = i }
+        }
 
         // bucket by rounded duration so this stays near-linear instead of N^2
         var byDur: [Int: [Int]] = [:]
@@ -116,21 +128,36 @@ enum Clusterer {
             for bucket in [d - 1, d, d + 1] {
                 for j in byDur[bucket] ?? [] where j > i {
                     let w = vids[j]
+                    if ds.find(i) == ds.find(j) { continue }                 // the same bytes
+                    let m = (v.thumb != nil && w.thumb != nil) ? measure(v.thumb!, w.thumb!) : nil
+                    func record(_ o: Pair.Outcome) {
+                        let dist = zip(v.frames, w.frames).map { BKTree.distance($0, $1) }.max() ?? 0
+                        r.pairs.append(Pair(a: min(v.id, w.id), b: max(v.id, w.id), distance: dist,
+                                            outcome: o, maeHi: m?.hi, maeLo: m?.lo))
+                    }
+                    if let said = decisions[PairKey(v.id, w.id)] {
+                        if said { ds.union(i, j); r.tierD += 1; record(.youSame) } else { record(.youDifferent) }
+                        continue
+                    }
                     if let ta = v.capturedAt, let tb = w.capturedAt, ta != tb {
                         r.separated += 1; continue
                     }
                     guard sameRecording(v, w) else { r.rejected += 1; continue }
-                    // one more gate: the middle frame must survive the slope test too
-                    if let ta = v.thumb, let tb = w.thumb {
-                        switch verify(ta, tb, local: false) {
-                        case .confirm: break
-                        case .review:  r.needsReview += 1; continue
-                        case .reject:  r.rejected += 1; continue
-                        }
+                    // the middle frame must survive the slope test too
+                    if let ta = v.thumb, let tb = w.thumb, verify(ta, tb, local: false) == .reject {
+                        r.rejected += 1; continue
                     }
-                    if ds.find(i) != ds.find(j) { r.tierD += 1 }
-                    ds.union(i, j)
+                    r.needsReview += 1; record(.variant)
                 }
+            }
+        }
+        // A "same" verdict stands whatever the buckets say: the person looked.
+        var index: [Int: Int] = [:]
+        for (i, v) in vids.enumerated() { index[v.id] = i }
+        for (k, same) in decisions where same {
+            if let i = index[k.a], let j = index[k.b], ds.find(i) != ds.find(j) {
+                ds.union(i, j); r.tierD += 1
+                r.pairs.append(Pair(a: k.a, b: k.b, distance: -1, outcome: .youSame, maeHi: nil, maeLo: nil))
             }
         }
 
@@ -147,8 +174,9 @@ enum Clusterer {
                 return a.id < b.id
             }
             let wasted = ranked.dropFirst().reduce(0) { $0 + vids[$1].bytes }
+            let exact = Set(members.map { vids[$0].sha ?? "?\($0)" }).count == 1
             r.groups.append(Group(members: ranked, canonical: ranked[0],
-                                  method: members.count == 1 ? "single" : "same recording",
+                                  method: members.count == 1 ? "single" : exact ? "exact" : "same recording",
                                   wasted: wasted))
             r.longestChain = max(r.longestChain, members.count)
         }

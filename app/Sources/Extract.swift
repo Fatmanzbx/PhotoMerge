@@ -127,13 +127,15 @@ enum Extractor {
     }
 
     static func extract(_ url: URL, isImage: Bool) -> Facts? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         if !isImage {
-            // Video: duration + sampled frames, via AVFoundation (tier D).
-            var f = Facts(sha256: hex(SHA256.hash(data: data)), pixelHash: nil, dhash64: nil,
+            // Video: duration + sampled frames, via AVFoundation (tier D). Hashed in
+            // pieces: on a removable or network volume `mappedIfSafe` reads the whole
+            // file into memory, and ten workers did that at once (audit C3).
+            guard let sha = shaOfFile(url.path) else { return nil }
+            var f = Facts(sha256: sha, pixelHash: nil, dhash64: nil,
                           width: 0, height: 0, capturedAt: nil, utcOffset: nil,
                           lat: nil, lon: nil, make: nil, model: nil)
-            f.intact = Integrity.check(data)
+            f.intact = Integrity.check(url.path)
             if let v = VideoExtractor.extract(url) {
                 f.duration = v.duration
                 f.frames = VideoExtractor.pack(v.frames)
@@ -148,6 +150,7 @@ enum Extractor {
             }
             return f
         }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         var f = Facts(sha256: hex(SHA256.hash(data: data)), pixelHash: nil, dhash64: nil,
                       width: 0, height: 0, capturedAt: nil, utcOffset: nil,
                       lat: nil, lon: nil, make: nil, model: nil)

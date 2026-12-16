@@ -353,7 +353,7 @@ struct StatusBar: View {
                      : p.stage == "cancelled"
                      ? "Stopped. Everything read so far is kept — Analyse (⌘R) reads only the rest."
                      : p.stage == "written"
-                     ? "Finished writing. Every file was read back and verified; your originals were not touched."
+                     ? "Finished. Every file written was read back and verified."
                      : "Reading and reviewing change no file. Saving does only what you choose there."))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                 Spacer()

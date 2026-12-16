@@ -217,11 +217,26 @@ func testVideo() {
     let shifted = f.map { $0 ^ 0b11 }        // 2 bits per frame, inside the tolerance
     eq("a re-encode still matches", Clusterer.sameRecording(vid(1, 12.0, f), vid(2, 12.1, shifted)), true)
 
+    // Two different files that look like one recording are put to the person, never
+    // joined on three frames' word (audit D4, and the owner's rule: to review).
     var r = Clusterer.clusterVideos([vid(1, 12.0, f, bytes: 9000), vid(2, 12.05, f, bytes: 4000)])
-    eq("re-encodes group", r.groups.count, 1)
+    eq("look-alike clips are not joined by the machine", r.groups.count, 2)
+    eq("the pair is put to the person", r.pairs.map(\.outcome), [.variant])
+    eq("and counted", r.needsReview, 1)
+    r = Clusterer.clusterVideos([vid(1, 12.0, f, bytes: 9000), vid(2, 12.05, f, bytes: 4000)],
+                                decisions: [Clusterer.PairKey(1, 2): true])
+    eq("said to be one recording, they group", r.groups.count, 1)
     eq("tier D counted", r.tierD, 1)
-    eq("largest kept", vid(1, 12.0, f).id, 1)
+    eq("the larger file is kept", r.groups[0].canonical, 0)
     eq("wasted is the loser only", r.groups[0].wasted, 4000)
+    r = Clusterer.clusterVideos([vid(1, 12.0, f), vid(2, 12.05, f)], decisions: [Clusterer.PairKey(1, 2): false])
+    eq("said to be different, they stay apart", r.groups.count, 2)
+    eq("and the verdict is remembered", r.pairs.map(\.outcome), [.youDifferent])
+    var x = vid(1, 12.0, f, bytes: 9000), y = vid(2, 12.0, f, bytes: 9000)
+    x.sha = "same"; y.sha = "same"
+    r = Clusterer.clusterVideos([x, y])
+    eq("byte-identical clips are one recording without asking", r.groups.count, 1)
+    eq("with nothing to review", r.pairs.count, 0)
 
     // the separation guard applies to video too
     r = Clusterer.clusterVideos([vid(1, 12.0, f, at: "2022:01:01 10:00:00"),

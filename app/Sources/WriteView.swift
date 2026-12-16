@@ -10,7 +10,9 @@ struct WriteView: View {
     @State private var confirmMove = false
 
     var body: some View {
-        if engine.stats.assets == 0 {
+        // After a complete move there is nothing left to analyse, but there is a library:
+        // Undo and Show in Finder must still be reachable (review 3, 10).
+        if engine.stats.assets == 0 && engine.writtenCount == 0 && engine.actReport == nil {
             EmptyState(icon: "square.and.arrow.down.on.square", title: "Nothing to write yet",
                        message: "Analyse a folder first. The merged copy is built from what the analysis found.")
         } else {
@@ -84,7 +86,7 @@ struct WriteView: View {
                                                      set: { var n = engine.actMode; n.lookAlikes = $0; engine.actMode = n; engine.refreshActSummary() })) {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text("Also remove \(x.lookAlikes) extra cop\(x.lookAlikes == 1 ? "y that only looks" : "ies that only look") the same (\(byteString(x.lookAlikeBytes)))")
-                                        Text("Resized or re-compressed versions of a photo whose best copy is kept. Left off, they stay in their folders untouched. Look through them in Review first if you are unsure.")
+                                        Text("Resized or re-compressed versions of a photo whose best copy is kept. Left off, they are moved — not removed — to a folder beside the library, “… look-alikes to check”, each named after the photo it resembles.")
                                             .font(.system(size: 15)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
@@ -258,7 +260,7 @@ struct WriteView: View {
             ? "Each original is removed for good once its clean copy has been written and checked. This cannot be undone."
             : "Each original goes to the Trash once its clean copy has been written and checked. You can put them back until the Trash is emptied."
         if extras > 0 { t += " \(extras) extra cop\(extras == 1 ? "y goes" : "ies go") first." }
-        if !m.lookAlikes, x.lookAlikes > 0 { t += " \(x.lookAlikes) look-alike\(x.lookAlikes == 1 ? "" : "s") stay where they are." }
+        if !m.lookAlikes, x.lookAlikes > 0 { t += " \(x.lookAlikes) look-alike\(x.lookAlikes == 1 ? " is" : "s are") moved to a folder beside the library for you to check." }
         t += " Sidecar and other files that are not photos are left in place."
         return t
     }

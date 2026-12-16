@@ -289,6 +289,12 @@ struct ReviewList: View {
                     .font(.system(size: 18)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 640, alignment: .leading)
+                if engine.reviewPairs.contains(where: \.isVideo) {
+                    Text("Video clips are here too. Two different files of the same length that look alike are usually one recording saved twice — but the app compares only three frames, and a fixed camera filming two events looks the same to it. Play both, then say.")
+                        .font(.system(size: 18)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 640, alignment: .leading)
+                }
                 ForEach(engine.reviewPairs) { ReviewCard(pair: $0) }
             }
             .padding(20)
@@ -312,8 +318,8 @@ struct ReviewCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: D.Space.s) {
                     if pair.decided {
-                        Label(pair.outcome == .youSame ? "You said: the same photograph"
-                                                       : "You said: different photographs",
+                        Label(pair.outcome == .youSame ? (pair.isVideo ? "You said: the same recording" : "You said: the same photograph")
+                                                       : (pair.isVideo ? "You said: different recordings" : "You said: different photographs"),
                               systemImage: "checkmark.circle.fill")
                             .font(.system(size: 18).weight(.medium))
                             .foregroundStyle(D.keep)
@@ -321,7 +327,7 @@ struct ReviewCard: View {
                         Button("Undo") { engine.decide(pair, same: nil) }
                     } else {
                         Button { engine.decide(pair, same: true) } label: {
-                            Label("Same photograph — keep one", systemImage: "square.on.square")
+                            Label(pair.isVideo ? "Same recording — keep one" : "Same photograph — keep one", systemImage: "square.on.square")
                         }
                         .buttonStyle(.bigProminent)
                         Button { engine.decide(pair, same: false) } label: {
@@ -348,19 +354,29 @@ struct ReviewCard: View {
             Text((s.path as NSString).lastPathComponent)
                 .font(.system(size: 20, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 .frame(width: 200, alignment: .leading)
-            Text("\(s.w)×\(s.h) · \(byteString(s.bytes))")
+            Text("\(s.w)×\(s.h) · \(byteString(s.bytes))" + (s.seconds.map { String(format: " · %.1f s", $0) } ?? ""))
                 .font(.system(size: 18)).monospacedDigit().foregroundStyle(.secondary)
             if let t = s.capturedAt {
                 Text(pretty(t)).font(.system(size: 18)).monospacedDigit().foregroundStyle(.tertiary)
             }
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)])
+            HStack(spacing: D.Space.m) {
+                if s.seconds != nil {
+                    Button("Play") { NSWorkspace.shared.open(URL(fileURLWithPath: s.path)) }
+                        .help("Opens the clip in your video player")
+                }
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)])
+                }
             }
             .buttonStyle(.link).font(.system(size: 18))
         }
     }
 
     private var explanation: String {
+        if pair.isVideo {
+            return pair.decided ? "You decided this pair."
+                : "The same length, and the three frames sampled from each agree. That is what one recording saved twice looks like — and also what two takes from a fixed camera look like."
+        }
         guard let hi = pair.maeHi, let lo = pair.maeLo else {
             return "You decided this pair by hand."
         }
