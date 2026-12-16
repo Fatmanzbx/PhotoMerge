@@ -2278,6 +2278,191 @@ func testReview3() {
     eq("a RAW still keeps its name", Act.outputExtension("/x/K4.NEF", mime: "image/tiff"), "nef")
 }
 
+/// The review after the Chinese option: move mode, Undo, and set-aside copies.
+func testReview4() {
+    print("\nwhat the review after 1.0.2 found")
+    guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
+    let fm = FileManager.default
+    func files(_ d: URL, _ ext: String = ".jpg") -> [String] {
+        ((try? fm.subpathsOfDirectory(atPath: d.path)) ?? []).filter { $0.lowercased().hasSuffix(ext) }.sorted()
+    }
+    func fresh(_ name: String) -> (dir: URL, src: URL, out: URL, c: Catalog)? {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-r4-\(name)-\(UUID().uuidString)")
+        let src = dir.appendingPathComponent("src")
+        try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+        guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { return nil }
+        try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                             st.bind(1, src.path).done(); st.finalize() }
+        return (dir, src, dir.appendingPathComponent("out"), c)
+    }
+    func analyse(_ c: Catalog) {
+        _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+    }
+    /// A PNG of blocks; `spot` paints one small square differently; `note` changes only metadata.
+    func png(_ url: URL, base: Int = 0, spot: Bool = false, note: String? = nil) {
+        let ctx = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        for i in 0..<12 {
+            ctx.setFillColor(CGColor(red: CGFloat(i % 3) / 3, green: CGFloat(i % 4) / 4, blue: CGFloat(i % 5) / 5, alpha: 1))
+            ctx.fill(CGRect(x: (i * 37 + base) % 360, y: (i * 53 + base * 3) % 260, width: 80, height: 60))
+        }
+        if spot { ctx.setFillColor(CGColor(red: 1, green: 0, blue: 1, alpha: 1)); ctx.fill(CGRect(x: 200, y: 150, width: 2, height: 2)) }
+        guard let d = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
+        var props: [CFString: Any] = [:]
+        if let note { props[kCGImagePropertyPNGDictionary] = [kCGImagePropertyPNGDescription: note] }
+        CGImageDestinationAddImage(d, ctx.makeImage()!, props as CFDictionary)
+        CGImageDestinationFinalize(d)
+    }
+    let del = Act.Mode(move: true, removal: .delete)
+
+    // 1. the same fingerprint is not the same picture
+    do {
+        guard let (dir, src, out, c) = fresh("pixels") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        png(src.appendingPathComponent("a.png")); png(src.appendingPathComponent("a-tagged.png"), note: "tagged")
+        png(src.appendingPathComponent("b.png"), base: 90); png(src.appendingPathComponent("b-spot.png"), base: 90, spot: true)
+        eq("the same pixels with other metadata compare equal",
+           Tidy.samePixels(src.appendingPathComponent("a.png").path, src.appendingPathComponent("a-tagged.png").path), true)
+        eq("a two-pixel retouch does not", Tidy.samePixels(src.appendingPathComponent("b.png").path, src.appendingPathComponent("b-spot.png").path), false)
+        analyse(c)
+        // the retouch made to share the catalog's fingerprint, as a small edit can
+        try? c.run("UPDATE file SET pixel_hash = (SELECT pixel_hash FROM file WHERE path LIKE '%/b.png') WHERE path LIKE '%/b-spot.png';")
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        let plan = Tidy.plan(c, rewriting: true)
+        eq("no pair with different bytes is called identical", plan.candidates.filter(\.identical).count, 0)
+        _ = try? Act.run(c, root: out.path, mode: del, workers: 2)
+        let all = ((try? fm.subpathsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".png") }
+        check("the retouched copy is set aside for a person, not removed", all.contains { $0.hasPrefix("out look-alikes to check") }, "\(all)")
+        eq("four files became three: only the true twin went", all.count, 3)
+    }
+
+    // 2. an identical extra whose name holds the only date waits for its kept copy
+    do {
+        guard let (dir, src, out, c) = fresh("named") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        // the same picture; the copy without a date has a caption, so it is the larger
+        // file and the one kept
+        writeJPEG(src.appendingPathComponent("IMG_20200501_120000.jpg"), seed: 401, side: 240)
+        try? fm.copyItem(at: src.appendingPathComponent("IMG_20200501_120000.jpg"), to: src.appendingPathComponent("AAA.jpg"))
+        if let et = try? ExifTool() { try? et.write(src.appendingPathComponent("AAA.jpg").path, ["XMP:Description": "a caption long enough to make this the larger file"]) }
+        analyse(c)
+        eq("the copy without the date is the one kept", c.scalarText("SELECT f.rel_path FROM member m JOIN file f ON f.id = m.file_id WHERE m.role = 'canonical';"), "AAA.jpg")
+        eq("Tidy in place refuses the extra: it would be the only record", Tidy.plan(c).richer, 1)
+        let first = Tidy.run(c, removal: .delete, identicalOnly: true, rewriting: true, holdEvidence: true)
+        eq("the first pass of a move leaves it", first.moved, 0)
+        check("so the date is still on disk", fm.fileExists(atPath: src.appendingPathComponent("IMG_20200501_120000.jpg").path))
+        let r = try? Act.run(c, root: out.path, mode: del, workers: 2)
+        eq("once the kept copy is written it goes", r?.extras.moved, 1)
+        eq("the library holds the photograph under its date", files(out), ["2020/05/20200501_120000.jpg"])
+        check("with the date written in", files(out).first.flatMap { Extractor.extract(out.appendingPathComponent($0), isImage: true)?.capturedAt }?.hasPrefix("2020:05:01") == true)
+    }
+
+    // 3. room for a rewrite: the copy and exiftool's own file, per worker
+    do {
+        guard let (dir, src, out, c) = fresh("space") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(src.appendingPathComponent("a.jpg"), seed: 411, side: 240, exifDate: "2022:03:01 09:00:00")
+        analyse(c)
+        let size = c.scalarInt("SELECT size FROM file LIMIT 1;")
+        let gone = Act.space(c, root: out.path, mode: del, workers: 3).need
+        let trashed = Act.space(c, root: out.path, mode: Act.Mode(move: true, removal: .trash), workers: 3).need
+        check("removing originals counts two copies per worker", gone >= size * 2 * 3 + 500_000_000, "\(gone)")
+        check("sending them to the Trash counts the copy kept plus one per worker", trashed >= size + size * 3 + 500_000_000, "\(trashed)")
+    }
+
+    // 4. a move stopped, rescanned and continued: Undo still moves every photo back
+    do {
+        guard let (dir, src, out, c) = fresh("continue") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(src.appendingPathComponent("u1.jpg"), seed: 421, side: 240)
+        writeJPEG(src.appendingPathComponent("u2.jpg"), seed: 422, side: 240)
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, mode: del, workers: 2)
+        eq("both are moved in", files(src), [])
+        analyse(c)                                           // the rescan after Stop
+        writeJPEG(src.appendingPathComponent("u3.jpg"), seed: 423, side: 240)
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, mode: del, workers: 2)   // Continue moving
+        let u = Act.undo(c, root: out.path)
+        eq("Undo moves all three back", u.movedBack, 3)
+        eq("none is called an only copy", u.onlyCopies, 0)
+        eq("the source is as it was", files(src), ["u1.jpg", "u2.jpg", "u3.jpg"])
+    }
+
+    // 4b. a row that was never written is not an only copy
+    do {
+        guard let (dir, src, out, c) = fresh("phantom") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(src.appendingPathComponent("a.jpg"), seed: 431, side: 240, exifDate: "2022:03:01 09:00:00")
+        writeJPEG(src.appendingPathComponent("b.jpg"), seed: 432, side: 240, exifDate: "2022:03:02 09:00:00")
+        analyse(c)
+        try? fm.removeItem(at: src.appendingPathComponent("a.jpg"))
+        let r = try? Act.run(c, root: out.path, workers: 2)
+        eq("the vanished source fails", r?.failed, 1)
+        analyse(c)
+        let r2 = try? Act.run(c, root: out.path, workers: 2)
+        eq("after a rescan it is not counted as a library file", r2?.onlyCopies, 0)
+        eq("one file in the library, one row for it", c.scalarInt("SELECT COUNT(*) FROM output WHERE state='verified';"), 1)
+    }
+
+    // 6. a set-aside copy whose original then goes is put back under its plain name
+    do {
+        guard let (dir, src, out, c) = fresh("aside") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeScene(src.appendingPathComponent("big.jpg"), seed: 441, side: 480, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:01 10:11:12")
+        writeScene(src.appendingPathComponent("small.jpg"), seed: 441, side: 360, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:01 10:11:12")
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, workers: 2)
+        let big = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/big.jpg';"), small = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/small.jpg';")
+        Pipeline.keep(c, small, siblings: [big, small]); _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        Act.prepare(c, root: Act.canonicalRoot(out.path))
+        check("the old copy is set aside", files(out).contains { $0.contains(Act.retiredMarker) })
+        try? fm.removeItem(at: src.appendingPathComponent("big.jpg"))
+        analyse(c)
+        let r = try? Act.run(c, root: out.path, workers: 2)
+        eq("no file keeps the internal name", files(out).filter { $0.contains(Act.retiredMarker) }, [])
+        eq("the set-aside copy is now an only copy", r?.onlyCopies, 1)
+    }
+
+    // 8. a copy that cannot be set aside keeps its record
+    do {
+        guard let (dir, src, out, c) = fresh("stuck") else { check("opens", false); return }
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: out.appendingPathComponent("2021/05").path)
+                try? fm.removeItem(at: dir) }
+        writeScene(src.appendingPathComponent("big.jpg"), seed: 451, side: 480, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:01 10:11:12")
+        writeScene(src.appendingPathComponent("small.jpg"), seed: 451, side: 360, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:01 10:11:12")
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, workers: 2)
+        let big = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/big.jpg';"), small = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/small.jpg';")
+        Pipeline.keep(c, small, siblings: [big, small]); _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        try? fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: out.appendingPathComponent("2021/05").path)
+        Act.prepare(c, root: Act.canonicalRoot(out.path))
+        eq("the rename fails, so the row stays as it was",
+           c.scalarText("SELECT state || ' ' || target FROM output WHERE file_id = \(big);"), "verified 2021/05/20210501_101112.jpg")
+        _ = Act.settle(c, root: Act.canonicalRoot(out.path))
+        eq("and settling does not forget it", c.scalarInt("SELECT COUNT(*) FROM output WHERE file_id = \(big);"), 1)
+    }
+
+    // 9. a destination inside a source is refused before any other question
+    do {
+        guard let (dir, src, out, c) = fresh("order") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(src.appendingPathComponent("a.jpg"), seed: 461, side: 240, exifDate: "2022:03:01 09:00:00")
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, workers: 2)
+        var inside = false
+        do { try Act.check(c, root: Act.canonicalRoot(src.appendingPathComponent("lib").path)) }
+        catch Act.Refusal.insideSource { inside = true } catch {}
+        check("inside a source, not 'start a new library here'", inside)
+    }
+
+    // 10. a value holding "{0}" is shown as it is
+    eq("filled in one pass", Lang.fill("{0} and {1}", ["trip {1}.jpg", "b"]), "trip {1}.jpg and b")
+    let name = "trip {0}.jpg"
+    eq("in English too", L("\(name): could not be moved: \("busy")"), "trip {0}.jpg: could not be moved: busy")
+}
+
 func testAreas() {
     print("\nworked-out places, by area")
     func row(_ id: Int, _ la: Double, _ lo: Double, _ t: String = "2019:07:14 12:00:00") -> Manual.Row {
@@ -2753,6 +2938,7 @@ testAreas()
 testActRules()
 testGazetteer()
 testLang()
+testReview4()
 if let root {
     testSniff(root)
     testExtract(root)

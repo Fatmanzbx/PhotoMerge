@@ -74,10 +74,19 @@ enum Lang {
     }
 
     /// Put `args` into a template: `{i}` becomes args[i].
+    /// One pass: a value that itself contains "{0}" — a file named so — is put in as
+    /// it is, never filled in again (second review, 10).
     static func fill(_ template: String, _ args: [String]) -> String {
         guard template.contains("{") else { return template }
-        var out = template
-        for (i, a) in args.enumerated().reversed() { out = out.replacingOccurrences(of: "{\(i)}", with: a) }
+        var out = "", i = template.startIndex
+        while i < template.endIndex {
+            if template[i] == "{", let close = template[i...].firstIndex(of: "}"),
+               let n = Int(template[template.index(after: i)..<close]), n >= 0, n < args.count {
+                out += args[n]; i = template.index(after: close)
+            } else {
+                out.append(template[i]); i = template.index(after: i)
+            }
+        }
         return out
     }
 

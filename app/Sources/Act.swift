@@ -39,7 +39,7 @@ enum Act {
         var removal = Removal.trash
         /// Also remove extras that only look the same — resized, re-compressed, or
         /// carrying a date their kept copy lacks. Off until the person says so:
-        /// without it only byte- or pixel-identical extras go.
+        /// without it only extras with the same bytes, or every pixel the same, go.
         var lookAlikes = false
         static let copy = Mode()
     }
@@ -323,7 +323,6 @@ enum Act {
     static func check(_ c: Catalog, root: String, replacing: Bool = false) throws {
         let known = c.scalarInt("SELECT COUNT(*) FROM output WHERE root = '\(root.replacingOccurrences(of: "'", with: "''"))';")
         if known == 0, holdsFiles(root) { throw Refusal.notEmpty(root) }
-        if !replacing, let other = otherLibrary(c, root: root) { throw Refusal.otherLibrary(other) }
         // Both sides are followed through every link first: a link whose target lies
         // deeper inside a source has no folder of the source among its textual
         // ancestors, and passed (review 3, 2 — the next move then read the library back
@@ -343,6 +342,9 @@ enum Act {
                 if let own, (ancestors(s) + ancestors(rs)).contains(where: { fileKey($0) == own }) { throw Refusal.containsSource(s + "/") }
             }
         }
+        // asked last: a folder that would be refused anyway is not offered as a new
+        // library first (second review, 9)
+        if !replacing, let other = otherLibrary(c, root: root) { throw Refusal.otherLibrary(other) }
     }
 
     /// Does the folder hold any file a person would see? Empty folders do not count:
@@ -483,9 +485,13 @@ enum Act {
             let sameDisk = here != nil && device(j.source) == here
             if !sameDisk || Tidy.isInsidePhotosLibrary(j.source) { sum += j.size; continue }
             if j.tags(options).isEmpty { continue }                    // a rename
-            if mode.removal == .trash { sum += j.size } else { largest = max(largest, j.size) }
+            if mode.removal == .trash { sum += j.size }
+            largest = max(largest, j.size)
         }
-        let need = sum + largest * max(1, workers)
+        // While a file is rewritten its copy and exiftool's own temporary file are both on
+        // disk beside the original: twice its size at once. Sent to the Trash, the copy
+        // stays (counted in `sum`) and only exiftool's file is extra (second review, 3).
+        let need = sum + largest * (mode.removal == .trash ? 1 : 2) * max(1, workers)
         return (need > 0 ? need + need / 50 + 500_000_000 : 0, free)
     }
 
@@ -556,18 +562,18 @@ enum Act {
         // id, a source was renamed — is re-attached to the file that now carries the
         // same content, so the copy already written stays accounted for (review round
         // 2, R3).
-        var moved: [(Int, String?)] = []
+        var moved: [(Int, String?, String, String)] = []
         if let st = try? c.prepare("""
-            SELECT o.file_id, o.source_sha FROM output o
+            SELECT o.file_id, o.source_sha, o.state, o.target FROM output o
             WHERE o.root = ?
               AND NOT EXISTS (SELECT 1 FROM file f WHERE f.id = o.file_id AND f.path = o.source
                               AND (o.source_sha IS NULL OR f.sha256 IS NULL OR f.sha256 = o.source_sha));
             """) {
             st.bind(1, root)
-            while st.step() { moved.append((st.int(0), st.text(1))) }
+            while st.step() { moved.append((st.int(0), st.text(1), st.text(2) ?? "", st.text(3) ?? "")) }
             st.finalize()
         }
-        for (id, sha) in moved {
+        for (id, sha, state, target) in moved {
             var newID: Int? = nil, newPath: String? = nil
             if let sha, let st = try? c.prepare("""
                 SELECT f.id, f.path FROM file f WHERE f.sha256 = ?
@@ -582,12 +588,20 @@ enum Act {
                     let st = try c.prepare("UPDATE output SET file_id = ?, source = ? WHERE file_id = ?;")
                     st.bind(1, newID).bind(2, newPath).bind(3, id).done(); st.finalize()
                 }
-            } else {
+            } else if state == "verified" || state == "committing" {
                 // The original is no longer in the catalog — deleted to free a card, moved
                 // into this library, on a drive that is away, in a folder that could not
                 // be read. The copy written here may now be the only one: it is never
                 // removed (audit D1; this branch used to delete the file).
                 keepAsOnlyCopy(c, id)
+            } else if state == "retiring" {
+                // set aside, and now the only copy: back under a plain name first, or it
+                // stayed in the library as `.photomerge-retired` for good (second review, 6)
+                if unretire(c, root: root, id: id, target: target) { keepAsOnlyCopy(c, id) }
+            } else {
+                // planned or failed: nothing was written, so there is nothing to keep —
+                // kept, it was counted as a library file with no file behind it (second review, 4)
+                forget(c, id)
             }
         }
         // A copy set aside whose file is the one to keep again — the person changed
@@ -628,7 +642,12 @@ enum Act {
             }
             // recorded first: a crash between the two leaves a row `reconcile` can finish
             setState(c, id, "retiring", target: String(aside.dropFirst(root.count + 1)))
-            try? fm.moveItem(atPath: path, toPath: aside)
+            // not set aside after all: it stays what it was, under its own name — `settle`
+            // would otherwise find nothing at the new name and forget a file still in the
+            // library (second review, 8)
+            if (try? fm.moveItem(atPath: path, toPath: aside)) == nil {
+                setState(c, id, "verified", target: target)
+            }
         }
     }
 
@@ -787,7 +806,7 @@ enum Act {
             // Only the identical ones here: a look-alike waits until its kept copy is in
             // the library, verified.
             report.extras = Tidy.run(c, removal: mode.removal, identicalOnly: true, rewriting: true,
-                                     stop: stop, trash: trash, trashFolder: trashFolder)
+                                     holdEvidence: true, stop: stop, trash: trash, trashFolder: trashFolder)
             // Originals whose clean copy was verified earlier — by a copy made before
             // moving was chosen, or by a run that stopped between the two steps.
             var done: [(Int, String, String, String?, String?)] = []
@@ -949,6 +968,13 @@ enum Act {
             }
         }
         if mode.move, !stop.isSet {
+            // identical extras that held a date or place of their own: written into the
+            // kept copy now, so they may go — each once that copy is verified in the library
+            let held = Tidy.run(c, removal: mode.removal, identicalOnly: true, rewriting: true,
+                                requireKeptInLibrary: true, heldOnly: true,
+                                stop: stop, trash: trash, trashFolder: trashFolder)
+            report.extras.moved += held.moved; report.extras.bytes += held.bytes
+            report.extras.skipped += held.skipped; report.extras.reasons += held.reasons
             if mode.lookAlikes {
                 let more = Tidy.run(c, removal: mode.removal, rewriting: true, lookAlikesOnly: true,
                                     requireKeptInLibrary: true, stop: stop, trash: trash, trashFolder: trashFolder)
@@ -1050,7 +1076,19 @@ enum Act {
             guard let partner, originalExists(partner, sha: partnerSha),
                   !fm.fileExists(atPath: original), Extractor.shaOfFile(path) == sha else { left += 1; continue }
             try? fm.createDirectory(atPath: (original as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            if renamex_np(path, original, UInt32(RENAME_EXCL)) == 0 { back += 1; drop(path) } else { left += 1 }
+            if renamex_np(path, original, UInt32(RENAME_EXCL)) == 0 { back += 1; drop(path); continue }
+            // parked from another disk: copy back, check the copy, and only then remove
+            // the parked file (second review, 5)
+            if errno == EXDEV || errno == ENOTSUP {
+                let part = partialPath(original)
+                try? fm.removeItem(atPath: part)
+                if (try? fm.copyItem(atPath: path, toPath: part)) != nil, Extractor.shaOfFile(part) == sha,
+                   renamex_np(part, original, UInt32(RENAME_EXCL)) == 0 {
+                    try? fm.removeItem(atPath: path); back += 1; drop(path); continue
+                }
+                try? fm.removeItem(atPath: part)
+            }
+            left += 1
         }
         let folder = parkFolder(root)
         if (try? fm.contentsOfDirectory(atPath: folder))?.filter({ !$0.hasPrefix(".") }).isEmpty == true {
@@ -1109,8 +1147,10 @@ enum Act {
             progress(n, rows.count)
             let path = (root as NSString).appendingPathComponent(target)
             guard fm.fileExists(atPath: path) else { r.missing += 1; forget(c, id); continue }
-            // its original is no longer known: this may be the only copy, and stays
-            guard id > 0 else { r.onlyCopies += 1; continue }
+            // A row whose original left the catalog (a negative id) is still tried: a
+            // file moved here unchanged goes back where it came from. Before, a move that
+            // was stopped and continued left every photo of its first run in the library
+            // (second review, 1). Removal itself still needs the original on disk.
             guard Extractor.shaOfFile(path) == sha else { r.keptChanged += 1; continue }
             if originalExists(source, sha: sourceSha) {
                 try? fm.removeItem(atPath: path)

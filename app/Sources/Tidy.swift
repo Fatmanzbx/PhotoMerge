@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import CoreGraphics
 
 /// Tidy in place: move the extra copies to the Trash, where they can be put back.
 ///
@@ -15,13 +17,19 @@ enum Tidy {
         let fileID: Int, path: String, sha: String?
         let keptPath: String, keptSha: String?
         let bytes: Int
-        /// The same bytes as the kept copy, or the same pixels at the same size in a
-        /// format that holds one picture: nothing is lost with it. The pixel hash is of
-        /// the first frame only, so a GIF or a multi-page TIFF that merely *starts* the
-        /// same is not identical (review 3, 3). False for a look-alike — resized,
-        /// re-compressed — which a person confirms.
+        /// The same bytes as the kept copy: nothing is lost with it. False for a
+        /// look-alike — resized, re-compressed, retouched — which a person confirms.
         var identical = true
         var keptID = 0
+        /// Same size, and the same 64×64 grey fingerprint in a one-picture format. Not
+        /// proof: a retouch or a colour change can share it (second review, 1), so such
+        /// a copy counts as identical only once `samePixels` has compared every pixel.
+        var maybeSamePixels = false
+        /// It holds a date or a place outside its pixels — in its filename or a sidecar —
+        /// that its kept copy does not. In a move that is written into the kept copy, so
+        /// the extra may go, but only once that copy is in the library, verified (second
+        /// review, 2: removed first, a stopped run left the date nowhere).
+        var holdsEvidence = false
     }
 
     struct Plan: Equatable {
@@ -48,11 +56,14 @@ enum Tidy {
                    (fd.captured_at IS NOT NULL AND fk.captured_at IS NULL)
                    OR (fd.lat IS NOT NULL AND fk.lat IS NULL)
                    OR (fd.make IS NOT NULL AND fk.make IS NULL AND fk.model IS NULL),
-                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256)
-                   OR (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash
+                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256),
+                   k.file_id,
+                   (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash
                        AND fd.width = fk.width AND fd.height = fk.height
                        AND fd.mime IN ('image/jpeg','image/png','image/heic') AND fk.mime IN ('image/jpeg','image/png','image/heic')),
-                   k.file_id
+                   (fd.name_local IS NOT NULL AND fk.name_local IS NULL)
+                   OR (fd.name_utc IS NOT NULL AND fk.name_utc IS NULL)
+                   OR (fd.sidecar IS NOT NULL AND fk.sidecar IS NULL)
             FROM member d JOIN file fd ON fd.id = d.file_id
             JOIN member k ON k.cluster_id = d.cluster_id AND k.role IN ('canonical','companion')
                          AND (k.role = 'canonical') = (fd.kind IS NOT 'video' OR NOT EXISTS
@@ -65,11 +76,13 @@ enum Tidy {
             while st.step() {
                 let path = st.text(1) ?? ""
                 if isInsidePhotosLibrary(path) { p.inPhotosLibrary += 1; continue }
-                let richer = st.int(6) != 0
-                if richer && !rewriting { p.richer += 1; continue }
+                let richer = st.int(6) != 0, evidence = st.int(10) != 0
+                // tidying rewrites nothing: such an extra would be the only record (D5)
+                if (richer || evidence) && !rewriting { p.richer += 1; continue }
                 p.candidates.append(Candidate(fileID: st.int(0), path: path, sha: st.text(2),
                                               keptPath: st.text(3) ?? "", keptSha: st.text(4), bytes: st.int(5),
-                                              identical: st.int(7) != 0 && !richer, keptID: st.int(8)))
+                                              identical: st.int(7) != 0 && !richer, keptID: st.int(8),
+                                              maybeSamePixels: st.int(9) != 0 && !richer, holdsEvidence: evidence))
             }
             st.finalize()
         }
@@ -117,6 +130,7 @@ enum Tidy {
     static func run(_ c: Catalog,
                     removal: Act.Removal = .trash, identicalOnly: Bool = false, rewriting: Bool = false,
                     lookAlikesOnly: Bool = false, requireKeptInLibrary: Bool = false,
+                    holdEvidence: Bool = false, heldOnly: Bool = false,
                     stop: Ingest.Stop = Ingest.Stop(),
                     trash: (URL) throws -> URL = systemTrashItem,
                     trashFolder: (URL) -> URL? = systemTrash,
@@ -130,7 +144,18 @@ enum Tidy {
             if stop.isSet { break }
             progress(n, candidates.count)
             func skip(_ why: String) { r.skipped += 1; r.reasons.append("\((cand.path as NSString).lastPathComponent): \(why)") }
-            if identicalOnly, !cand.identical { r.left += 1; r.leftBytes += cand.bytes; continue }
+            // a later pass of the same run: what an earlier one removed is not news
+            if lookAlikesOnly || heldOnly, !FileManager.default.fileExists(atPath: cand.path) { continue }
+            if heldOnly, !cand.holdsEvidence { continue }
+            if holdEvidence, cand.holdsEvidence, cand.identical || cand.maybeSamePixels { continue }   // after the writes
+            if identicalOnly, !cand.identical {
+                // the same fingerprint is a hint, not proof: every pixel is compared now
+                let kept = FileManager.default.fileExists(atPath: cand.keptPath) ? cand.keptPath : Tidy.keptInLibrary(c, cand.keptID)
+                guard cand.maybeSamePixels, let kept, samePixels(cand.path, kept) else {
+                    if !heldOnly { r.left += 1; r.leftBytes += cand.bytes }
+                    continue
+                }
+            }
             if lookAlikesOnly, cand.identical { continue }
             // A look-alike may hold the only date or place; those are written into the
             // kept copy, so it goes only once that copy is written and verified — removed
@@ -162,6 +187,34 @@ enum Tidy {
             } catch { forget(c, cand.fileID); skip(L("could not be moved: \(error.localizedDescription)")) }
         }
         return r
+    }
+
+    /// Every pixel the same, at the same size and orientation. Decoded in full: the
+    /// fingerprint the catalog keeps is a 64×64 grey thumbnail, which a retouch or a
+    /// colour change can leave unchanged.
+    static func samePixels(_ a: String, _ b: String) -> Bool {
+        func decode(_ p: String) -> (Data, Int)? {
+            guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: p) as CFURL, nil),
+                  CGImageSourceGetCount(src) == 1,
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
+            else { return nil }
+            let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+            let orientation = props?[kCGImagePropertyOrientation] as? Int ?? 1
+            let w = img.width, h = img.height
+            var buf = Data(count: w * h * 4)
+            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+                guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+                return true
+            }
+            return ok ? (buf, orientation * 1_000_000_000 + w * 30_000 + h) : nil
+        }
+        return autoreleasepool {
+            guard let x = decode(a), let y = decode(b), x.1 == y.1 else { return false }
+            return x.0 == y.0
+        }
     }
 
     /// The kept copy as written into the clean library — its path there — if the file
