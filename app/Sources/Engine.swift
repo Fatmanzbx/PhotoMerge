@@ -783,12 +783,17 @@ final class Engine: ObservableObject {
     func tidy() {
         guard let c = catalog, task == nil else { return }
         progress = Progress(stage: "tidying", running: true)
+        // Stop is honoured between files (audit R20: the bar said "stopping" and the
+        // run went on to the end). What has been moved stays moved, and can be put back.
+        stop = Ingest.Stop()
+        let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = Tidy.run(c) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
+            let r = Tidy.run(c, stop: stop) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
-                self.notice = "Moved \(r.moved) extra cop\(r.moved == 1 ? "y" : "ies") (\(byteString(r.bytes))) to the Trash"
+                self.notice = (stop.isSet ? "Stopped. " : "")
+                    + "Moved \(r.moved) extra cop\(r.moved == 1 ? "y" : "ies") (\(byteString(r.bytes))) to the Trash"
                     + (r.skipped > 0 ? "; left \(r.skipped) that had changed" : "") + ". ⌘Z puts them back."
                 if r.moved > 0 {
                     self.undoManager.registerUndo(withTarget: self) { eng in eng.putBack() }

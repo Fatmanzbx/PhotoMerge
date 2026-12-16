@@ -473,8 +473,12 @@ struct GroupDetail: View {
                         .controlSize(.regular)
                         .help("Side by side at the same size, or flip between them (space)")
                 }
-                ForEach(Array(group.files.enumerated()), id: \.element.id) { i, f in
-                    CopyRow(file: f, group: group, index: i)
+                // The number beside a copy is the key that keeps it. A Live Photo's clip
+                // takes no number, so the count skips it — before this, every copy listed
+                // after a clip showed a number one higher than its key (audit R16).
+                let copies = group.files.filter { $0.role != "companion" }
+                ForEach(group.files, id: \.id) { f in
+                    CopyRow(file: f, group: group, index: copies.firstIndex { $0.id == f.id })
                 }
             }
             .padding(20)
@@ -489,7 +493,9 @@ struct GroupDetail: View {
             let copies = group.files.filter { $0.role != "companion" }
             guard n <= copies.count else { return .ignored }
             let f = copies[n - 1]
-            engine.keep(f.role == "canonical" ? nil : f.id, in: group)
+            // the key of the copy already kept changes nothing: it used to withdraw a
+            // choice the person had made
+            if f.role != "canonical" { engine.keep(f.id, in: group) }
             return .handled
         }
     }

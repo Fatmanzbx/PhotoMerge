@@ -329,7 +329,10 @@ struct DuplicatesStep: View {
                 .buttonStyle(.bigProminent).controlSize(.extraLarge)
             }
         }
-        .id(s.assets)  // a fresh analysis starts the step afresh
+        // A fresh analysis starts the step afresh — recognised by the files read, not
+        // the photographs found: a "same photograph" verdict changes the latter, and
+        // used to throw away the tab, the selection and the scroll position (audit R19).
+        .id(s.files)
     }
 
     private var title: String {
@@ -401,7 +404,7 @@ struct PlacesStep: View {
         }
         // Nothing automatic left to decide but photos still missing: open on the grid.
         .onAppear { if autoOpen == 0 && engine.missing.either > 0 && !engine.missingSettled { mode = .manual } }
-        .id(s.assets)
+        .id(s.files)
     }
 
     private var title: String {
