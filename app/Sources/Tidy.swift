@@ -15,8 +15,11 @@ enum Tidy {
         let fileID: Int, path: String, sha: String?
         let keptPath: String, keptSha: String?
         let bytes: Int
-        /// The same bytes as the kept copy, or the same pixels: nothing is lost with it.
-        /// False for a look-alike — resized, re-compressed — which a person confirms.
+        /// The same bytes as the kept copy, or the same pixels at the same size in a
+        /// format that holds one picture: nothing is lost with it. The pixel hash is of
+        /// the first frame only, so a GIF or a multi-page TIFF that merely *starts* the
+        /// same is not identical (review 3, 3). False for a look-alike — resized,
+        /// re-compressed — which a person confirms.
         var identical = true
         var keptID = 0
     }
@@ -45,7 +48,10 @@ enum Tidy {
                    (fd.captured_at IS NOT NULL AND fk.captured_at IS NULL)
                    OR (fd.lat IS NOT NULL AND fk.lat IS NULL)
                    OR (fd.make IS NOT NULL AND fk.make IS NULL AND fk.model IS NULL),
-                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256) OR (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash),
+                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256)
+                   OR (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash
+                       AND fd.width = fk.width AND fd.height = fk.height
+                       AND fd.mime IN ('image/jpeg','image/png','image/heic') AND fk.mime IN ('image/jpeg','image/png','image/heic')),
                    k.file_id
             FROM member d JOIN file fd ON fd.id = d.file_id
             JOIN member k ON k.cluster_id = d.cluster_id AND k.role IN ('canonical','companion')
@@ -110,6 +116,7 @@ enum Tidy {
     /// put back. `identicalOnly` leaves look-alikes where they are and counts them.
     static func run(_ c: Catalog,
                     removal: Act.Removal = .trash, identicalOnly: Bool = false, rewriting: Bool = false,
+                    lookAlikesOnly: Bool = false, requireKeptInLibrary: Bool = false,
                     stop: Ingest.Stop = Ingest.Stop(),
                     trash: (URL) throws -> URL = systemTrashItem,
                     trashFolder: (URL) -> URL? = systemTrash,
@@ -118,20 +125,17 @@ enum Tidy {
         var r = Report()
         let candidates = plan(c, rewriting: rewriting).candidates
         var keptHash: [String: String?] = [:]      // a kept copy is checked once, not once per duplicate
-        /// The kept copy has already been moved into the clean library: it is safe if
-        /// the file written there is still exactly as it was verified.
-        func keptInLibrary(_ id: Int) -> Bool {
-            guard let st = try? c.prepare("SELECT root, target, written_sha FROM output WHERE file_id = ? AND state = 'verified';") else { return false }
-            defer { st.finalize() }
-            st.bind(1, id)
-            guard st.step(), let root = st.text(0), let target = st.text(1), let sha = st.text(2) else { return false }
-            return Extractor.shaOfFile((root as NSString).appendingPathComponent(target)) == sha
-        }
+        func keptInLibrary(_ id: Int) -> Bool { Tidy.keptInLibrary(c, id) != nil }
         for (n, cand) in candidates.enumerated() {
             if stop.isSet { break }
             progress(n, candidates.count)
             func skip(_ why: String) { r.skipped += 1; r.reasons.append("\((cand.path as NSString).lastPathComponent): \(why)") }
             if identicalOnly, !cand.identical { r.left += 1; r.leftBytes += cand.bytes; continue }
+            if lookAlikesOnly, cand.identical { continue }
+            // A look-alike may hold the only date or place; those are written into the
+            // kept copy, so it goes only once that copy is written and verified — removed
+            // first, a failed write left the date nowhere (review 3, 4).
+            if requireKeptInLibrary, !keptInLibrary(cand.keptID) { skip("its kept copy is not in the clean library yet"); continue }
             // Two names for one file — a hard link, a folder catalogued twice under
             // different spellings — are not two copies: removing "the extra" would
             // remove the photograph (audit D6).
@@ -158,6 +162,17 @@ enum Tidy {
             } catch { forget(c, cand.fileID); skip("could not be moved: \(error.localizedDescription)") }
         }
         return r
+    }
+
+    /// The kept copy as written into the clean library — its path there — if the file
+    /// is still exactly as it was verified. Nil otherwise.
+    static func keptInLibrary(_ c: Catalog, _ id: Int) -> String? {
+        guard let st = try? c.prepare("SELECT root, target, written_sha FROM output WHERE file_id = ? AND state = 'verified';") else { return nil }
+        defer { st.finalize() }
+        st.bind(1, id)
+        guard st.step(), let root = st.text(0), let target = st.text(1), let sha = st.text(2) else { return nil }
+        let path = (root as NSString).appendingPathComponent(target)
+        return Extractor.shaOfFile(path) == sha ? path : nil
     }
 
     struct RestoreReport: Equatable { var restored = 0, missing = 0, occupied = 0 }

@@ -34,7 +34,8 @@ enum Names {
         // Screenshot_2019-01-01-12-00-00, "Screenshot 2024-01-01 at 12.00.00", and the
         // 12-hour form macOS writes where the clock is set so: "… at 9.08.07 PM", with
         // a plain or a narrow no-break space before the suffix (audit R4).
-        if let m = match(name, #"((?:19|20)\d{2})-(\d{2})-(\d{2})(?:[ _-]|\s+at\s+)(\d{1,2})[.:-](\d{2})[.:-](\d{2})(?:[\s\x{202F}\x{00A0}]*([AP])\.?M\b)?"#) {
+        if let m = match(name, #"((?:19|20)\d{2})-(\d{2})-(\d{2})(?:[ _-]|\s+at\s+)(\d{1,2})[.:-](\d{2})[.:-](\d{2})(?!\d)(?:[\s\x{202F}\x{00A0}]*([AP])\.?M\b)?"#),
+           m.count > 6 || m[3].count == 2 {                     // an hour of one digit only with AM or PM
             var hour = Int(m[3]) ?? -1
             if m.count > 6 {
                 guard (1...12).contains(hour) else { return nil }
@@ -57,7 +58,7 @@ enum Names {
         // Ten digits are also an order number, a ticket, an id: a date only where the
         // whole name is the number, or an app known to name files so put it there
         // (audit R5 — such a "date" outranked the file's own).
-        if let m = match(name, #"^(?:wx_camera_|mmexport|fb_img_|screenshot_|img_|vid_|video_|photo_|image_|received_)?(1\d{9})$"#),
+        if let m = match(name, #"^(?:wx_camera_|mmexport|fb_img_|screenshot_|video_|photo_|image_|received_)?(1\d{9})(?:\s*\(\d+\)|_\d{1,2}| copy)?$"#),
            let v = Double(m[0]) {
             if let c = epochClaim(v, maxYear) { return c }
         }

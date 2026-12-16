@@ -129,7 +129,11 @@ enum Act {
         // The TIFF container holds most camera RAW formats (NEF, ARW, CR2, ORF, DNG…),
         // each with a name its converters insist on: a RAW keeps its own extension
         // (review finding 6). Only a missing one is normalised.
-        if mime == "image/tiff" { return ext.isEmpty ? "tif" : ext }
+        // …unless the name claims another format outright: exiftool refuses to write a
+        // TIFF called `.jpg`.
+        if mime == "image/tiff" {
+            return ext.isEmpty || families.values.contains(where: { $0.contains(ext) }) ? "tif" : ext
+        }
         guard let mime, let fam = families[mime] else { return ext.isEmpty ? "bin" : ext }
         return fam.contains(ext) ? ext : fam[0] == "mov" ? "mp4" : fam[0]
     }
@@ -234,7 +238,10 @@ enum Act {
                     var leftInPhotos = 0
                     var extras = Tidy.Report()
                     /// Earlier copies set aside for a replacement that did not arrive.
-                    var heldBack = 0 }
+                    var heldBack = 0
+                    /// Look-alikes moved to the folder beside the library for a person to check.
+                    var parked = 0, parkedBytes = 0
+                    var parkFolder: String? = nil }
 
     static let partialMarker = ".photomerge-partial"
     /// A written copy that a keeper change has replaced waits under this name until
@@ -277,6 +284,21 @@ enum Act {
         return stat(p, &st) == 0 ? "\(st.st_dev):\(st.st_ino)" : nil
     }
 
+    /// The path with every link in it followed. A path that does not exist yet is
+    /// resolved as far as it does, and the rest appended.
+    static func resolved(_ p: String) -> String {
+        var cur = p, rest: [String] = []
+        while cur != "/" && !cur.isEmpty {
+            if let r = realpath(cur, nil) {
+                defer { free(r) }
+                return canonicalRoot(([String(cString: r)] + rest.reversed()).joined(separator: "/"))
+            }
+            rest.append((cur as NSString).lastPathComponent)
+            cur = (cur as NSString).deletingLastPathComponent
+        }
+        return canonicalRoot(p)
+    }
+
     /// The path and every folder above it, nearest first.
     static func ancestors(_ p: String) -> [String] {
         var out: [String] = [], cur = p
@@ -302,17 +324,23 @@ enum Act {
         let known = c.scalarInt("SELECT COUNT(*) FROM output WHERE root = '\(root.replacingOccurrences(of: "'", with: "''"))';")
         if known == 0, holdsFiles(root) { throw Refusal.notEmpty(root) }
         if !replacing, let other = otherLibrary(c, root: root) { throw Refusal.otherLibrary(other) }
-        let r = root + "/"
-        let above = Set(ancestors(root).compactMap(fileKey))
+        // Both sides are followed through every link first: a link whose target lies
+        // deeper inside a source has no folder of the source among its textual
+        // ancestors, and passed (review 3, 2 — the next move then read the library back
+        // as originals and removed it).
+        let real = resolved(root)
+        let above = Set((ancestors(root) + ancestors(real)).compactMap(fileKey))
         let own = fileKey(root)
         if let st = try? c.prepare("SELECT path FROM source;") {
             defer { st.finalize() }
             while st.step() {
-                let s = canonicalRoot(st.text(0) ?? "")
-                if r.hasPrefix(s + "/") { throw Refusal.insideSource(s + "/") }
-                if (s + "/").hasPrefix(r) { throw Refusal.containsSource(s + "/") }
+                let s = canonicalRoot(st.text(0) ?? ""), rs = resolved(s)
+                for (r, src) in [(root, s), (real, rs)] {
+                    if (r + "/").hasPrefix(src + "/") { throw Refusal.insideSource(s + "/") }
+                    if (src + "/").hasPrefix(r + "/") { throw Refusal.containsSource(s + "/") }
+                }
                 if let k = fileKey(s), above.contains(k) { throw Refusal.insideSource(s + "/") }
-                if let own, ancestors(s).contains(where: { fileKey($0) == own }) { throw Refusal.containsSource(s + "/") }
+                if let own, (ancestors(s) + ancestors(rs)).contains(where: { fileKey($0) == own }) { throw Refusal.containsSource(s + "/") }
             }
         }
     }
@@ -354,23 +382,38 @@ enum Act {
         let local: String?; let offset: String?; let zoneSource: String; let timeSource: String
         let lat: Double?; let lon: Double?; let placeSource: String; let instant: Double?
         let size: Int
+        /// The camera named by another copy in the group, when this file names none.
+        var camera: (make: String?, model: String?)? = nil
 
         /// An image that could not be decoded is copied as-is: with no pixels to
         /// compare against, a written copy could not be verified.
         func tags(_ options: Options) -> [String: String] {
             let decodable = isVideo ? (duration != nil) : (pixel != nil)
             guard decodable else { return [:] }
-            return Act.tags(isVideo: isVideo, local: local, offset: offset, zoneSource: zoneSource,
-                            timeSource: timeSource, lat: lat, lon: lon, placeSource: placeSource,
-                            fileHasGPS: fileHasGPS, options: options, mime: mime)
+            var t = Act.tags(isVideo: isVideo, local: local, offset: offset, zoneSource: zoneSource,
+                             timeSource: timeSource, lat: lat, lon: lon, placeSource: placeSource,
+                             fileHasGPS: fileHasGPS, options: options, mime: mime)
+            // Date and place come from every copy of the photograph; so does the camera's
+            // name, when the kept copy lost it and a discarded one still has it.
+            if !isVideo, mime != "image/gif", let camera {
+                if let m = camera.make, !m.isEmpty { t["EXIF:Make"] = m }
+                if let m = camera.model, !m.isEmpty { t["EXIF:Model"] = m }
+            }
+            return t
         }
     }
 
-    private static let jobColumns = """
+    /// `cluster` is the SQL expression for the row's cluster id.
+    private static func jobColumns(_ cluster: String) -> String { """
         f.kind, f.pixel_hash, f.sha256, f.frames, f.duration, f.lat IS NOT NULL, r.local_time, r.utc_offset,
         COALESCE(r.zone_source,'none'), COALESCE(r.time_source,'none'), r.lat, r.lon,
-        COALESCE(r.place_source,'none'), r.instant, f.mime, f.size
-        """
+        COALESCE(r.place_source,'none'), r.instant, f.mime, f.size,
+        f.make IS NULL AND f.model IS NULL,
+        (SELECT d.make FROM member dm JOIN file d ON d.id = dm.file_id
+          WHERE dm.cluster_id = \(cluster) AND dm.role != 'companion' AND (d.make IS NOT NULL OR d.model IS NOT NULL) ORDER BY d.id LIMIT 1),
+        (SELECT d.model FROM member dm JOIN file d ON d.id = dm.file_id
+          WHERE dm.cluster_id = \(cluster) AND dm.role != 'companion' AND (d.make IS NOT NULL OR d.model IS NOT NULL) ORDER BY d.id LIMIT 1)
+        """ }
 
     /// `sql` selects file id, source path and target, then `jobColumns`.
     private static func jobs(_ c: Catalog, _ sql: String, bind: (Statement) -> Void = { _ in }) -> [Job] {
@@ -385,7 +428,8 @@ enum Act {
                            zoneSource: st.text(11) ?? "none", timeSource: st.text(12) ?? "none",
                            lat: st.isNull(13) ? nil : st.double(13), lon: st.isNull(14) ? nil : st.double(14),
                            placeSource: st.text(15) ?? "none", instant: st.isNull(16) ? nil : st.double(16),
-                           size: st.int(18)))
+                           size: st.int(18),
+                           camera: st.int(19) != 0 && (st.text(20) != nil || st.text(21) != nil) ? (st.text(20), st.text(21)) : nil))
         }
         st.finalize()
         return out
@@ -412,9 +456,11 @@ enum Act {
         // write should not depend on the system reclaiming space in time.
         let v = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey,
                                                     .volumeAvailableCapacityKey])
-        let important = v?.volumeAvailableCapacityForImportantUsage.map(Int.init) ?? Int.max
+        // On volumes other than the startup disk the "important usage" figure is often
+        // zero, which is "not known", not "full" (review 3, 8).
+        let important = v?.volumeAvailableCapacityForImportantUsage.map(Int.init) ?? 0
         let now = v?.volumeAvailableCapacity ?? Int.max
-        let free = min(important, now)
+        let free = important > 0 ? min(important, now) : now
 
         guard mode.move else {
             let remaining = c.scalarInt("""
@@ -427,7 +473,7 @@ enum Act {
         func device(_ p: String) -> dev_t? { var st = stat(); return stat(p, &st) == 0 ? st.st_dev : nil }
         let here = device(probe.path)
         let pending = jobs(c, """
-            SELECT f.id, f.path, '', \(jobColumns)
+            SELECT f.id, f.path, '', \(jobColumns("m.cluster_id"))
             FROM member m JOIN file f ON f.id = m.file_id LEFT JOIN resolution r ON r.cluster_id = m.cluster_id
             WHERE m.role IN ('canonical','companion')
               AND f.id NOT IN (SELECT file_id FROM output WHERE state='verified' AND root='\(r)');
@@ -477,8 +523,12 @@ enum Act {
     /// disk. Everything in this file that deletes from the clean library asks this
     /// first: after a move, or once a card has been wiped, the written copy is the
     /// photograph.
-    static func originalExists(_ source: String) -> Bool {
-        !source.isEmpty && FileManager.default.fileExists(atPath: source)
+    /// "Still on disk" means the same content at that path, not merely a file there:
+    /// cameras reuse names, and after a move a new IMG_0001.JPG at the old path was
+    /// taken for the original — and the only copy of the old one deleted (review 3, 1).
+    static func originalExists(_ source: String, sha: String?) -> Bool {
+        guard !source.isEmpty, let sha, FileManager.default.fileExists(atPath: source) else { return false }
+        return Extractor.shaOfFile(source) == sha
     }
 
     /// Keep a row whose original is gone as an only copy: under a negative id, so the
@@ -510,7 +560,8 @@ enum Act {
         if let st = try? c.prepare("""
             SELECT o.file_id, o.source_sha FROM output o
             WHERE o.root = ?
-              AND NOT EXISTS (SELECT 1 FROM file f WHERE f.id = o.file_id AND f.path = o.source);
+              AND NOT EXISTS (SELECT 1 FROM file f WHERE f.id = o.file_id AND f.path = o.source
+                              AND (o.source_sha IS NULL OR f.sha256 IS NULL OR f.sha256 = o.source_sha));
             """) {
             st.bind(1, root)
             while st.step() { moved.append((st.int(0), st.text(1))) }
@@ -539,25 +590,41 @@ enum Act {
                 keepAsOnlyCopy(c, id)
             }
         }
-        var stale: [(Int, String, String?, String)] = []
+        // A copy set aside whose file is the one to keep again — the person changed
+        // their mind, or the run that would have replaced it was stopped: it goes back
+        // under a plain name. Left as it was, it could never be written again and the
+        // photograph had no visible file (review 3, 6).
+        var again: [(Int, String)] = []
         if let st = try? c.prepare("""
-            SELECT o.file_id, o.target, o.written_sha, o.source FROM output o
+            SELECT o.file_id, o.target FROM output o
+            WHERE o.root = ? AND o.state = 'retiring'
+              AND EXISTS (SELECT 1 FROM member m WHERE m.file_id = o.file_id AND m.role IN ('canonical','companion'));
+            """) {
+            st.bind(1, root)
+            while st.step() { again.append((st.int(0), st.text(1) ?? "")) }
+            st.finalize()
+        }
+        for (id, target) in again { unretire(c, root: root, id: id, target: target) }
+
+        var stale: [(Int, String, String?, String, String?)] = []
+        if let st = try? c.prepare("""
+            SELECT o.file_id, o.target, o.written_sha, o.source, o.source_sha FROM output o
             WHERE o.root = ? AND o.state = 'verified' AND o.file_id > 0
               AND NOT EXISTS (SELECT 1 FROM member m WHERE m.file_id = o.file_id AND m.role IN ('canonical','companion'));
             """) {
             st.bind(1, root)
-            while st.step() { stale.append((st.int(0), st.text(1) ?? "", st.text(2), st.text(3) ?? "")) }
+            while st.step() { stale.append((st.int(0), st.text(1) ?? "", st.text(2), st.text(3) ?? "", st.text(4))) }
             st.finalize()
         }
-        for (id, target, sha, source) in stale {
+        for (id, target, sha, source, sourceSha) in stale {
             let path = (root as NSString).appendingPathComponent(target)
             guard fm.fileExists(atPath: path), let sha, Extractor.shaOfFile(path) == sha else {
                 forget(c, id); continue                       // gone, or changed since: not ours to manage
             }
-            guard originalExists(source) else { keepAsOnlyCopy(c, id); continue }
+            guard originalExists(source, sha: sourceSha) else { keepAsOnlyCopy(c, id); continue }
             var aside = retiredPath(path), k = 2
             while fm.fileExists(atPath: aside) {
-                aside = retiredPath((path as NSString).deletingPathExtension + "_\(k)." + (path as NSString).pathExtension); k += 1
+                aside = retiredPath(path).replacingOccurrences(of: retiredMarker, with: retiredMarker + "-\(k)"); k += 1
             }
             // recorded first: a crash between the two leaves a row `reconcile` can finish
             setState(c, id, "retiring", target: String(aside.dropFirst(root.count + 1)))
@@ -565,19 +632,41 @@ enum Act {
         }
     }
 
+    /// The name a set-aside copy had before: `x.photomerge-retired.jpg` and
+    /// `x.photomerge-retired-2.jpg` were both `x.jpg`.
+    static func plainName(_ aside: String) -> String {
+        aside.replacingOccurrences(of: #"\.photomerge-retired(-\d+)?"#, with: "", options: .regularExpression)
+    }
+
+    /// Put a set-aside copy back under a plain, free name and count it as written.
+    @discardableResult
+    private static func unretire(_ c: Catalog, root: String, id: Int, target: String) -> Bool {
+        let fm = FileManager.default
+        let aside = (root as NSString).appendingPathComponent(target)
+        guard fm.fileExists(atPath: aside) else { forget(c, id); return false }
+        let plain = plainName(aside)
+        var dest = plain, k = 2
+        while fm.fileExists(atPath: dest) {
+            dest = (plain as NSString).deletingPathExtension + "_\(k)." + (plain as NSString).pathExtension; k += 1
+        }
+        guard renamex_np(aside, dest, UInt32(RENAME_EXCL)) == 0 else { return false }
+        setState(c, id, "verified", target: String(dest.dropFirst(root.count + 1)))
+        return true
+    }
+
     /// After a run: a copy set aside goes once the photograph it held has a verified
     /// file in the library again, it is still exactly as written, and its original is
     /// still on disk. Otherwise it waits — it is still a copy of the photograph.
     @discardableResult
     static func settle(_ c: Catalog, root: String) -> Int {
-        var rows: [(Int, String, String?, String)] = []
-        if let st = try? c.prepare("SELECT file_id, target, written_sha, source FROM output WHERE root = ? AND state = 'retiring';") {
+        var rows: [(Int, String, String?, String, String?)] = []
+        if let st = try? c.prepare("SELECT file_id, target, written_sha, source, source_sha FROM output WHERE root = ? AND state = 'retiring';") {
             st.bind(1, root)
-            while st.step() { rows.append((st.int(0), st.text(1) ?? "", st.text(2), st.text(3) ?? "")) }
+            while st.step() { rows.append((st.int(0), st.text(1) ?? "", st.text(2), st.text(3) ?? "", st.text(4))) }
             st.finalize()
         }
         var held = 0
-        for (id, target, sha, source) in rows {
+        for (id, target, sha, source, sourceSha) in rows {
             let path = (root as NSString).appendingPathComponent(target)
             guard FileManager.default.fileExists(atPath: path) else { forget(c, id); continue }
             var replaced = false
@@ -591,7 +680,14 @@ enum Act {
                 replaced = st.step()
                 st.finalize()
             }
-            guard replaced, originalExists(source), let sha, Extractor.shaOfFile(path) == sha else { held += 1; continue }
+            guard replaced else { held += 1; continue }
+            guard let sha, Extractor.shaOfFile(path) == sha else { forget(c, id); continue }   // changed since: the person's now
+            // Its original has gone — moved, or deleted: these bytes may exist nowhere
+            // else, so the copy stays, under a plain name, as an only copy.
+            guard originalExists(source, sha: sourceSha) else {
+                if unretire(c, root: root, id: id, target: target) { keepAsOnlyCopy(c, id) }
+                continue
+            }
             try? FileManager.default.removeItem(atPath: path)
             forget(c, id)
         }
@@ -628,7 +724,7 @@ enum Act {
         for (id, target, sha) in rows {
             let aside = (root as NSString).appendingPathComponent(target)
             if fm.fileExists(atPath: aside) { continue }
-            let plain = aside.replacingOccurrences(of: retiredMarker, with: "")
+            let plain = plainName(aside)
             if fm.fileExists(atPath: plain), Extractor.shaOfFile(plain) == sha { try? fm.moveItem(atPath: plain, toPath: aside) }
             else { forget(c, id) }
         }
@@ -642,8 +738,12 @@ enum Act {
 
     /// Take an original away once its clean copy is verified: to the Trash, recorded
     /// so it can be put back, or for good.
-    private static func release(_ c: Catalog, fileID: Int, source: String, sha: String?, removal: Removal,
-                                trash: (URL) throws -> URL) throws {
+    private static func release(_ c: Catalog, root: String, dest: String, fileID: Int, source: String, sha: String?,
+                                removal: Removal, trash: (URL) throws -> URL) throws {
+        // Whatever led here, the file about to be removed must not be the written
+        // copy itself, nor anything inside the library.
+        if let a = fileKey(source), a == fileKey(dest) { throw Refusal.insideSource(source) }
+        if (resolved(source) + "/").hasPrefix(resolved(root) + "/") { throw Refusal.insideSource(source) }
         switch removal {
         case .delete:
             try FileManager.default.removeItem(atPath: source)
@@ -684,7 +784,9 @@ enum Act {
         if mode.move {
             // The extra copies first: that is the space the merge gives back, and what
             // the rest of the run works in.
-            report.extras = Tidy.run(c, removal: mode.removal, identicalOnly: !mode.lookAlikes, rewriting: true,
+            // Only the identical ones here: a look-alike waits until its kept copy is in
+            // the library, verified.
+            report.extras = Tidy.run(c, removal: mode.removal, identicalOnly: true, rewriting: true,
                                      stop: stop, trash: trash, trashFolder: trashFolder)
             // Originals whose clean copy was verified earlier — by a copy made before
             // moving was chosen, or by a run that stopped between the two steps.
@@ -705,14 +807,14 @@ enum Act {
                 guard let written, Extractor.shaOfFile(dest) == written,
                       let sourceSha, Extractor.shaOfFile(source) == sourceSha else { report.notReleased += 1; continue }
                 let size = ((try? fm.attributesOfItem(atPath: source))?[.size] as? Int) ?? 0
-                do { try release(c, fileID: id, source: source, sha: sourceSha, removal: mode.removal, trash: trash)
+                do { try release(c, root: root, dest: dest, fileID: id, source: source, sha: sourceSha, removal: mode.removal, trash: trash)
                      report.released += 1; report.releasedBytes += size }
                 catch { report.notReleased += 1 }
             }
         }
 
         let jobs = jobs(c, """
-            SELECT o.file_id, o.source, o.target, \(jobColumns)
+            SELECT o.file_id, o.source, o.target, \(jobColumns("o.cluster_id"))
             FROM output o JOIN file f ON f.id = o.file_id
             LEFT JOIN resolution r ON r.cluster_id = o.cluster_id
             WHERE o.state = 'planned' AND o.root = ? ORDER BY o.target;
@@ -831,7 +933,7 @@ enum Act {
                 if mode.move {
                     if !mayLeave { inPhotos = true }
                     else if Extractor.shaOfFile(j.source) == j.sha {
-                        do { try release(c, fileID: j.fileID, source: j.source, sha: j.sha, removal: mode.removal, trash: trash)
+                        do { try release(c, root: root, dest: dest, fileID: j.fileID, source: j.source, sha: j.sha, removal: mode.removal, trash: trash)
                              Crash.point("act.released")
                              freed = j.size }
                         catch { stuck = true }
@@ -846,10 +948,65 @@ enum Act {
                 progress(d, jobs.count)
             }
         }
+        if mode.move, !stop.isSet {
+            if mode.lookAlikes {
+                let more = Tidy.run(c, removal: mode.removal, rewriting: true, lookAlikesOnly: true,
+                                    requireKeptInLibrary: true, stop: stop, trash: trash, trashFolder: trashFolder)
+                report.extras.moved += more.moved; report.extras.bytes += more.bytes
+                report.extras.skipped += more.skipped; report.extras.reasons += more.reasons
+                report.extras.left = 0; report.extras.leftBytes = 0
+            } else {
+                park(c, root: root, stop: stop, into: &report)
+            }
+        }
         report.heldBack = settle(c, root: root)
         report.onlyCopies = onlyCopies(c)
         report.stopped = stop.isSet
         return report
+    }
+
+    /// Where look-alikes go when the person has not said to remove them.
+    static func parkFolder(_ root: String) -> String { root + " look-alikes to check" }
+
+    /// A move without "also remove look-alikes" still has to empty the folders it is
+    /// moving out of: left there, a look-alike loses its kept copy at the next
+    /// analysis and would enter the library as a photograph of its own (review 3, 5).
+    /// So each is moved — never deleted — to a folder beside the library, named after
+    /// the photograph it resembles, for the person to look through. Only once that
+    /// photograph is in the library, verified; nothing leaves a Photos library.
+    static func park(_ c: Catalog, root: String, stop: Ingest.Stop, into report: inout Report) {
+        let fm = FileManager.default
+        let folder = parkFolder(root)
+        for cand in Tidy.plan(c, rewriting: true).candidates where !cand.identical {
+            if stop.isSet { break }
+            guard let kept = Tidy.keptInLibrary(c, cand.keptID),
+                  fm.fileExists(atPath: cand.path), Extractor.shaOfFile(cand.path) == cand.sha else { continue }
+            report.parkFolder = folder
+            let stem = ((kept as NSString).lastPathComponent as NSString).deletingPathExtension
+            let name = stem + " ~ " + (cand.path as NSString).lastPathComponent
+            do { try fm.createDirectory(atPath: folder, withIntermediateDirectories: true) } catch { continue }
+            var dest = (folder as NSString).appendingPathComponent(name), k = 2, done = false
+            for _ in 0..<50 {
+                while fm.fileExists(atPath: dest) {
+                    dest = (folder as NSString).appendingPathComponent((name as NSString).deletingPathExtension + " \(k)." + (name as NSString).pathExtension); k += 1
+                }
+                if renamex_np(cand.path, dest, UInt32(RENAME_EXCL)) == 0 { done = true; break }
+                if errno == EEXIST { continue }
+                if errno == EXDEV || errno == ENOTSUP {
+                    // another disk: copy, check the copy, and only then remove the original
+                    let part = partialPath(dest)
+                    try? fm.removeItem(atPath: part)
+                    if (try? fm.copyItem(atPath: cand.path, toPath: part)) != nil, Extractor.shaOfFile(part) == cand.sha,
+                       renamex_np(part, dest, UInt32(RENAME_EXCL)) == 0 {
+                        try? fm.removeItem(atPath: cand.path); done = true
+                    } else { try? fm.removeItem(atPath: part) }
+                }
+                break
+            }
+            if done { report.parked += 1; report.parkedBytes += cand.bytes }
+        }
+        report.extras.left = max(0, report.extras.left - report.parked)
+        report.extras.leftBytes = max(0, report.extras.leftBytes - report.parkedBytes)
     }
 
     static func record(_ c: Catalog, _ fileID: Int, state: String, error: String? = nil,
@@ -902,10 +1059,10 @@ enum Act {
             // its original is no longer known: this may be the only copy, and stays
             guard id > 0 else { r.onlyCopies += 1; continue }
             guard Extractor.shaOfFile(path) == sha else { r.keptChanged += 1; continue }
-            if originalExists(source) {
+            if originalExists(source, sha: sourceSha) {
                 try? fm.removeItem(atPath: path)
                 r.removed += 1
-            } else if sha != nil, sha == sourceSha {
+            } else if sha != nil, sha == sourceSha, !fm.fileExists(atPath: source) {
                 // the same bytes as the original, which is not where it was: put it back
                 do {
                     try fm.createDirectory(atPath: (source as NSString).deletingLastPathComponent, withIntermediateDirectories: true)

@@ -1830,23 +1830,23 @@ func testMove() {
         check("moving asks for far less room than the library's size", sp.need < 600_000_000, "need \(sp.need)")
         let r = try? Act.run(c, root: out.path, mode: mode, workers: 2)
         eq("the identical extra goes first", r?.extras.moved, 1)
-        eq("the look-alike is left for a person to confirm", r?.extras.left, 1)
+        eq("the look-alike is moved beside the library for a person to check", r?.parked, 1)
+        let parkDir = URL(fileURLWithPath: Act.parkFolder(Act.canonicalRoot(out.path)))
+        eq("named after the photograph it resembles", jpgs(parkDir).first.map { $0.hasSuffix(" ~ s2.jpg") && $0.hasPrefix("20220302_090000") }, true)
+        check("and is byte for byte the file it was", jpgs(parkDir).first.flatMap { Extractor.shaOfFile(parkDir.appendingPathComponent($0).path) }
+              == c.scalarText("SELECT sha256 FROM file WHERE path LIKE '%/s2.jpg';"))
         eq("two photographs are written with their dates", r?.written, 2)
         eq("the one with nothing to write is renamed into place", r?.moved, 1)
         eq("both originals leave once their copies are verified", r?.released, 2)
         eq("nothing failed", r?.failed, 0)
         eq("the clean library has the three photographs", jpgs(out).count, 3)
-        eq("only the unconfirmed look-alike is left behind", jpgs(src), ["s2.jpg"])
+        eq("the source holds no photographs", jpgs(src), [])
         check("the space in use did not grow", bytesUnder(dir) <= before, "\(before) → \(bytesUnder(dir))")
         check("every file in the library still decodes",
               jpgs(out).allSatisfy { Extractor.extract(out.appendingPathComponent($0), isImage: true)?.pixelHash != nil })
 
-        // with the person's word, the look-alike goes too — its kept copy is safe in the library
-        var all = mode; all.lookAlikes = true
-        let r2 = try? Act.run(c, root: out.path, mode: all, workers: 2)
-        eq("a confirmed look-alike is removed", r2?.extras.moved, 1)
-        eq("and nothing is written twice", (r2?.written ?? 0) + (r2?.moved ?? 0), 0)
-        eq("the source is empty of photographs", jpgs(src), [])
+        let r2 = try? Act.run(c, root: out.path, mode: mode, workers: 2)
+        eq("running again writes nothing twice", (r2?.written ?? 0) + (r2?.moved ?? 0), 0)
         eq("the library is unchanged", jpgs(out).count, 3)
 
         // the catalog still lists originals that are no longer there: removing "what was
@@ -1863,6 +1863,7 @@ func testMove() {
         _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
         let r3 = try? Act.run(c, root: out.path, mode: mode, workers: 2)
         eq("after a rescan the moved files are only copies", r3?.onlyCopies, 2)
+        eq("and the parked look-alike has not come in as a photograph of its own", jpgs(out).filter { $0.contains("_2.") }, [])
         eq("and the returned file moves in again", r3?.moved, 1)
         eq("three photographs, none lost", jpgs(out).count, 3)
     }
@@ -1879,7 +1880,7 @@ func testMove() {
         }
         let r = try? Act.run(c, root: out.path, mode: Act.Mode(move: true, removal: .trash, lookAlikes: true),
                              workers: 2, trash: toBin, trashFolder: { _ in bin })
-        eq("both extras go", r?.extras.moved, 2)
+        eq("both extras go, the look-alike once its kept copy is verified", r?.extras.moved, 2)
         eq("and both rewritten originals", r?.released, 2)
         eq("four files are in the Trash", (try? fm.contentsOfDirectory(atPath: bin.path))?.count, 4)
         eq("each recorded, so it can be put back", c.scalarInt("SELECT COUNT(*) FROM trashed WHERE trash_path != '';"), 4)
@@ -2028,6 +2029,173 @@ func testVideoDates() {
     eq("that is an instant, not a wall clock", plain?.capturedAt, nil)
     let none = VideoExtractor.extract(clip("bare.mp4", []))
     eq("a clip with no date at all has none", none?.utcInstant, nil)
+}
+
+func testReview3() {
+    print("\nwhat the second independent review found")
+    guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
+    let fm = FileManager.default
+    func jpgs(_ d: URL) -> [String] {
+        ((try? fm.subpathsOfDirectory(atPath: d.path)) ?? []).filter { $0.lowercased().hasSuffix(".jpg") }.sorted()
+    }
+    func fresh(_ name: String) -> (dir: URL, src: URL, out: URL, c: Catalog)? {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-r3-\(name)-\(UUID().uuidString)")
+        let src = dir.appendingPathComponent("src")
+        try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+        guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { return nil }
+        try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                             st.bind(1, src.path).done(); st.finalize() }
+        return (dir, src, dir.appendingPathComponent("out"), c)
+    }
+    func analyse(_ c: Catalog) {
+        _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+    }
+    let del = Act.Mode(move: true, removal: .delete)
+
+    // 1. a new card reuses the names of photographs already moved
+    do {
+        guard let (dir, src, out, c) = fresh("reuse") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeJPEG(src.appendingPathComponent("IMG_0001.JPG"), seed: 201, side: 240)
+        writeJPEG(src.appendingPathComponent("IMG_0002.JPG"), seed: 202, side: 240, exifDate: "2021:05:06 10:11:12")
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, mode: del, workers: 2)
+        let moved = jpgs(out)
+        eq("two photographs are moved", moved.count, 2)
+        let shas = moved.map { Extractor.shaOfFile(out.appendingPathComponent($0).path) }
+        writeJPEG(src.appendingPathComponent("IMG_0001.JPG"), seed: 301, side: 240)
+        writeJPEG(src.appendingPathComponent("IMG_0002.JPG"), seed: 302, side: 240, exifDate: "2022:01:01 01:01:01")
+        let u = Act.undo(c, root: out.path)
+        eq("undo does not take a new file at the old path for the original", u.removed, 0)
+        eq("both moved photographs are still in the library", moved.map { Extractor.shaOfFile(out.appendingPathComponent($0).path) }, shas)
+        // and without Undo: a rescan and another save
+        analyse(c)
+        let r = try? Act.run(c, root: out.path, mode: del, workers: 2)
+        check("the earlier photographs survive a second move", moved.allSatisfy { fm.fileExists(atPath: out.appendingPathComponent($0).path) })
+        eq("and the new card's two are added", (r?.written ?? 0) + (r?.moved ?? 0), 2)
+        eq("four photographs in the library", jpgs(out).count, 4)
+    }
+
+    // 2. a destination that is a link into a source
+    do {
+        guard let (dir, src, _, c) = fresh("link") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        try? fm.createDirectory(at: src.appendingPathComponent("clean"), withIntermediateDirectories: true)
+        writeJPEG(src.appendingPathComponent("a.jpg"), seed: 211, side: 240)
+        let link = dir.appendingPathComponent("outlink")
+        try? fm.createSymbolicLink(at: link, withDestinationURL: src.appendingPathComponent("clean"))
+        analyse(c)
+        var refused = false
+        do { try Act.check(c, root: Act.canonicalRoot(link.path)) } catch Act.Refusal.insideSource { refused = true } catch {}
+        check("a link whose target is inside a source is refused", refused)
+        check("and a move through it does nothing", (try? Act.run(c, root: link.path, mode: del, workers: 2)) == nil
+              && fm.fileExists(atPath: src.appendingPathComponent("a.jpg").path))
+    }
+
+    // 3. files that share only their first frame are not identical
+    do {
+        guard let (dir, src, out, c) = fresh("frames") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        func gif(_ name: String, frames: Int) {
+            guard let d = CGImageDestinationCreateWithURL(src.appendingPathComponent(name) as CFURL, "com.compuserve.gif" as CFString, frames, nil) else { return }
+            for i in 0..<frames {
+                let ctx = CGContext(data: nil, width: 200, height: 150, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                ctx.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.7, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 200, height: 150))
+                ctx.setFillColor(CGColor(red: 1, green: 1, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 20, y: 30, width: 60, height: 40))
+                if i > 0 { ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 100 + i * 5, y: 80, width: 30, height: 30)) }
+                CGImageDestinationAddImage(d, ctx.makeImage()!, nil)
+            }
+            CGImageDestinationFinalize(d)
+        }
+        gif("long.gif", frames: 8); gif("short.gif", frames: 2)
+        analyse(c)
+        let plan = Tidy.plan(c, rewriting: true)
+        if plan.candidates.count == 1 {
+            eq("two animations that only start alike are not identical", plan.candidates.first?.identical, false)
+            let r = try? Act.run(c, root: out.path, mode: del, workers: 2)
+            eq("so a move deletes neither", r?.extras.moved, 0)
+            let all = ((try? fm.subpathsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".gif") }
+            eq("both animations still exist", all.count, 2)
+        } else {
+            check("the two animations are not grouped at all", plan.candidates.isEmpty)
+        }
+    }
+
+    // 4. the extra holding the only date goes only after the kept copy has it
+    do {
+        guard let (dir, src, out, c) = fresh("date") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeScene(src.appendingPathComponent("bare.jpg"), seed: 221, side: 480, quality: 0.9, subjectAt: 0.5)
+        writeScene(src.appendingPathComponent("dated.jpg"), seed: 221, side: 360, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:04 10:00:00")
+        analyse(c)
+        // the kept copy cannot be written: it vanishes before the run
+        let kept = fm.contents(atPath: src.appendingPathComponent("bare.jpg").path)
+        try? fm.removeItem(at: src.appendingPathComponent("bare.jpg"))
+        var all = del; all.lookAlikes = true
+        let r = try? Act.run(c, root: out.path, mode: all, workers: 2)
+        eq("the kept copy's write fails", r?.failed, 1)
+        check("and the extra with the only date is still there", fm.fileExists(atPath: src.appendingPathComponent("dated.jpg").path))
+        try? kept?.write(to: src.appendingPathComponent("bare.jpg"))
+        let r2 = try? Act.run(c, root: out.path, mode: all, workers: 2)
+        eq("once the kept copy is written", r2?.written, 1)
+        eq("the extra goes", r2?.extras.moved, 1)
+        let written = jpgs(out).first.map { out.appendingPathComponent($0) }
+        eq("and the library file carries its date", written.flatMap { Extractor.extract($0, isImage: true)?.capturedAt }, "2021:05:04 10:00:00")
+    }
+
+    // 5. the camera's name travels with the date
+    do {
+        guard let (dir, src, out, c) = fresh("camera") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeScene(src.appendingPathComponent("bare.jpg"), seed: 231, side: 480, quality: 0.9, subjectAt: 0.5)
+        writeScene(src.appendingPathComponent("cam.jpg"), seed: 231, side: 360, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:04 10:00:00")
+        if let et = try? ExifTool() { try? et.write(src.appendingPathComponent("cam.jpg").path, ["EXIF:Make": "Acme", "EXIF:Model": "Pocket 3"]) }
+        analyse(c)
+        eq("the larger copy with no camera is kept", c.scalarText("SELECT f.rel_path FROM member m JOIN file f ON f.id = m.file_id WHERE m.role = 'canonical';"), "bare.jpg")
+        _ = try? Act.run(c, root: out.path, workers: 2)
+        let f = jpgs(out).first.flatMap { Extractor.extract(out.appendingPathComponent($0), isImage: true) }
+        eq("the saved copy names the camera its other copy recorded", f?.model, "Pocket 3")
+        eq("and its maker", f?.make, "Acme")
+    }
+
+    // 6. a copy set aside, then wanted again
+    do {
+        guard let (dir, src, out, c) = fresh("again") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        writeScene(src.appendingPathComponent("big.jpg"), seed: 241, side: 480, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:01 10:11:12")
+        writeScene(src.appendingPathComponent("small.jpg"), seed: 241, side: 360, quality: 0.9, subjectAt: 0.5, exifDate: "2021:05:01 10:11:12")
+        analyse(c)
+        _ = try? Act.run(c, root: out.path, workers: 2)
+        let big = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/big.jpg';"), small = c.scalarInt("SELECT id FROM file WHERE path LIKE '%/small.jpg';")
+        Pipeline.keep(c, small, siblings: [big, small]); _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        Act.prepare(c, root: Act.canonicalRoot(out.path))            // as a run stopped before writing anything
+        check("the old copy is set aside", jpgs(out).contains { $0.contains(Act.retiredMarker) })
+        Pipeline.keep(c, big, siblings: [big, small]); _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        let r = try? Act.run(c, root: out.path, workers: 2)
+        eq("changing back needs nothing written", r?.written, 0)
+        eq("nothing is held back", r?.heldBack, 0)
+        eq("and the library shows the photograph under its plain name", jpgs(out), ["2021/05/20210501_101112.jpg"])
+    }
+
+    // 7. a box that claims to be larger than any file
+    var bad = Data([0, 0, 0, 20]) + Data("ftypisom".utf8) + Data(repeating: 0, count: 8)
+    bad += Data([0, 0, 0, 1]) + Data("mdat".utf8) + Data([0x7F] + [UInt8](repeating: 0xFF, count: 7))
+    eq("an absurd box size is a cut file, not a crash", Integrity.check(bad), false)
+    var whole = Data([0, 0, 0, 20]) + Data("ftypisom".utf8) + Data(repeating: 0, count: 8)
+    whole += Data([0, 0, 0, 16]) + Data("mdat".utf8) + Data(repeating: 1, count: 8)
+    eq("a whole file is whole", Integrity.check(whole), true)
+    eq("and stays whole with a few stray bytes after it", Integrity.check(whole + Data([10, 0, 0])), true)
+
+    // names
+    eq("an hour of one digit needs AM or PM", Names.claim("report 2021-03-04 3-10-22 final.jpg"), nil)
+    eq("a downloaded copy of an epoch name is still dated", Names.claim("wx_camera_1500000000(1).jpg"),
+       .utc(1500000000.0, rule: "epoch filename (UTC)"))
+    eq("so is one with a space before the number", Names.claim("1500000000 (1).jpg"), .utc(1500000000.0, rule: "epoch filename (UTC)"))
+    eq("a camera counter of ten digits is not a date", Names.claim("IMG_1234567890.jpg"), nil)
+    eq("a TIFF called .jpg is written as a TIFF", Act.outputExtension("/x/K4.jpg", mime: "image/tiff"), "tif")
+    eq("a RAW still keeps its name", Act.outputExtension("/x/K4.NEF", mime: "image/tiff"), "nef")
 }
 
 func testAreas() {
@@ -2455,6 +2623,7 @@ testKeeper()
 testVideoDates()
 testMove()
 testSaveRules()
+testReview3()
 testAreas()
 testActRules()
 testGazetteer()

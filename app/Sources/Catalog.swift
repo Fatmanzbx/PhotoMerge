@@ -232,6 +232,12 @@ final class Catalog {
 
     var lastInsertRowID: Int { Int(sqlite3_last_insert_rowid(db)) }
 
+    func scalarText(_ sql: String) -> String? {
+        guard let st = try? prepare(sql) else { return nil }
+        defer { st.finalize() }
+        return st.step() ? st.text(0) : nil
+    }
+
     func scalarInt(_ sql: String) -> Int {
         guard let st = try? prepare(sql) else { return 0 }
         defer { st.finalize() }

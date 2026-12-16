@@ -122,7 +122,8 @@ enum Integrity {
         var pos = 0, sawData = false
         while pos < size {
             let h = [UInt8](read(pos, 16))
-            guard h.count >= 8 else { return false }
+            // a few stray bytes after the last box are padding, not a missing part
+            guard h.count >= 8 else { return sawData ? true : false }
             var len = Int(h[0]) << 24 | Int(h[1]) << 16 | Int(h[2]) << 8 | Int(h[3])
             let type = String(decoding: h[4...7], as: UTF8.self)
             if len == 0 { return sawData ? true : nil }                   // "to the end of the file": cannot say
@@ -131,7 +132,7 @@ enum Integrity {
                 len = h[8...15].reduce(0) { $0 << 8 | Int($1) }
             }
             guard len >= 8 else { return nil }                            // not a box: trailing data we do not know
-            if pos + len > size { return false }                          // a box that runs past the end
+            if len > size - pos { return false }                          // a box that runs past the end
             if type == "mdat" || type == "moov" || type == "meta" { sawData = true }
             pos += len
         }
