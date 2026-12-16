@@ -21,6 +21,8 @@ struct DecisionsView: View {
                         }
                         .labelsHidden()
                         .frame(maxWidth: 170)
+                        // a pop-up keeps its old title when its items change language
+                        .id(Lang.chinese)
                         Spacer()
                         Text(countLabel)
                             .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
@@ -75,6 +77,8 @@ struct DecisionsView: View {
 }
 
 struct DecisionRow: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let row: Decisions.Row
     var body: some View {
         HStack(spacing: D.Space.m) {
@@ -107,6 +111,8 @@ struct DecisionRow: View {
 }
 
 struct DecisionDetail: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let asset: Decisions.Asset
     let steps: [Decisions.Step]
 
@@ -154,6 +160,8 @@ struct DecisionDetail: View {
 }
 
 struct StepCard: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let step: Decisions.Step
 
     var body: some View {
@@ -218,6 +226,7 @@ struct StepCard: View {
 /// What one copy says about itself, verbatim. Cards rather than a table: five
 /// fixed columns forced the pane wider than the window and pushed the sidebar off.
 struct ClaimCard: View {
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let file: Decisions.FileClaim
 
     var body: some View {

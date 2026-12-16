@@ -8,7 +8,8 @@ struct HelpTopic: Identifiable, Hashable {
 }
 
 enum HelpContent {
-    static let topics: [HelpTopic] = [
+    // worked out each time: the language may have changed
+    static var topics: [HelpTopic] { [
         .init(id: "start", title: L("Getting started"), icon: "sparkles", body: L("""
         PhotoMerge tidies a photo collection in four steps, across the top of the window.
 
@@ -75,10 +76,12 @@ enum HelpContent {
 
         **Writing metadata** uses ExifTool by Phil Harvey (https://exiftool.org), free software under the same terms as Perl (GPL or Artistic License), included unmodified as a separate program.
         """)),
-    ]
+    ] }
 }
 
 struct HelpWindow: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     @State private var selection: String = "start"
     var body: some View {
         // a plain two-column layout: a NavigationSplitView hosted in an AppKit
@@ -127,7 +130,7 @@ final class HelpController {
             w.isReleasedWhenClosed = false
             // Without this the hosting controller sizes the window to the split
             // view's ideal size — which is 2×2 points.
-            let host = NSHostingController(rootView: HelpWindow().font(.system(size: 20)).buttonStyle(.bigBordered))
+            let host = NSHostingController(rootView: HelpController.root)
             host.sizingOptions = []
             w.contentViewController = host
             w.setContentSize(NSSize(width: 820, height: 560))
@@ -137,11 +140,16 @@ final class HelpController {
         }
         window?.makeKeyAndOrderFront(nil)
     }
+    /// After a language switch; the contents redraw themselves.
+    func retitle() { window?.title = L("PhotoMerge Help") }
+    static var root: some View { LanguageScope { HelpWindow().font(.system(size: 20)).buttonStyle(.bigBordered) } }
 }
 
 // MARK: - welcome, once
 
 struct WelcomeSheet: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing: D.Space.l) {
@@ -174,6 +182,7 @@ struct WelcomeSheet: View {
 /// A single sentence at the moment it is useful, dismissed for good once read
 /// (Apple HIG: short, actionable tips instead of a tutorial).
 struct TipBanner: View {
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let id: String
     let icon: String
     let text: String

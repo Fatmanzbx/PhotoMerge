@@ -7,6 +7,7 @@ import AppKit
 /// colour-vision deficiency in light and dark (ΔE 24.7 protan, 33.6 normal); grey is
 /// not a category but absence — "no timezone".
 struct TimelineChart: View {
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let months: [Engine.MonthRow]
     @State private var hover: Date?
 

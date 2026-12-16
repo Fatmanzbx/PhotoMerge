@@ -166,6 +166,8 @@ struct PlaceDials: View {
 // MARK: - pieces
 
 struct RadiusTable: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let rows: [Preview.RadiusRow]
     let selected: Int
     let applied: Int
@@ -233,6 +235,8 @@ struct SamplePair: View {
 }
 
 struct DialSlider: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let title: String, detail: String
     @Binding var value: Double
     let range: ClosedRange<Double>, step: Double
@@ -258,6 +262,8 @@ struct DialSlider: View {
 }
 
 struct PlaceSummary: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let result: Preview.PlaceResult
     let now: Int, total: Int
 

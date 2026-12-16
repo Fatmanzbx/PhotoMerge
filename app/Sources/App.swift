@@ -32,11 +32,11 @@ struct PhotoMergeApp: App {
 
     var body: some Scene {
         WindowGroup(L("PhotoMerge")) {
-            ContentView()
+            LanguageScope { ContentView() }
                 .environmentObject(engine)
                 .frame(minWidth: 1000, minHeight: 680)
                 .onAppear { engine.open() }
-                .sheet(isPresented: $welcome) { WelcomeSheet() }
+                .sheet(isPresented: $welcome) { LanguageScope { WelcomeSheet() } }
                 .onAppear {
                     // A development launch (PM_* set) must not use up the person's welcome;
                     // PM_WELCOME=1 shows it without marking it seen.
@@ -114,7 +114,7 @@ struct AppCommands: Commands {
             Menu("Language · 语言") {
                 ForEach(Lang.Choice.allCases, id: \.self) { c in
                     Toggle(isOn: Binding(get: { Lang.choice == c },
-                                         set: { if $0 { Lang.switchTo(c, busy: engine.progress.running) } })) {
+                                         set: { if $0 { Lang.switchTo(c, engine: engine) } })) {
                         switch c {
                         case .system: Text(L("Same as the Mac"))
                         case .en: Text(verbatim: "English")

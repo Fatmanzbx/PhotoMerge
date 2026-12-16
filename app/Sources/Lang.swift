@@ -13,7 +13,8 @@ import Foundation
 /// Values the catalog stores and the code compares — where a date came from, why a
 /// copy was kept — stay English on disk and are translated only when shown (`Ldyn`).
 ///
-/// The choice is read once, at launch; switching relaunches the app (`Lang.switchTo`).
+/// Switching takes effect at once: `L` reads `chinese` each time it is called, and
+/// the window is drawn again (`Lang.switchTo`).
 enum Lang {
     enum Choice: String, CaseIterable { case system, en, zhHans = "zh-Hans" }
 
@@ -27,7 +28,12 @@ enum Lang {
     /// True when sentences are to be shown in Chinese. Tests set this directly.
     nonisolated(unsafe) static var chinese: Bool = {
         if let forced = ProcessInfo.processInfo.environment["PM_LANG"] { return forced.hasPrefix("zh") }
-        switch choice {
+        return shows(choice)
+    }()
+
+    /// Whether a choice shows Chinese.
+    static func shows(_ c: Choice) -> Bool {
+        switch c {
         case .en: return false
         case .zhHans: return true
         case .system:
@@ -35,7 +41,7 @@ enum Lang {
             // than English is
             return (Locale.preferredLanguages.first ?? "").hasPrefix("zh")
         }
-    }()
+    }
 
     /// English key → Chinese template, and the stored-value templates for `Ldyn`.
     nonisolated(unsafe) static var table: [String: String] = load().strings
@@ -90,19 +96,15 @@ enum Lang {
         return out
     }
 
-    /// Remember a choice; it takes effect at the next launch.
-    static func set(_ c: Choice) {
+    /// Remember a choice and speak it from now on. Returns whether the language
+    /// on screen changes.
+    @discardableResult
+    static func set(_ c: Choice) -> Bool {
         if c == .system { UserDefaults.standard.removeObject(forKey: defaultsKey) }
         else { UserDefaults.standard.set(c.rawValue, forKey: defaultsKey) }
-    }
-
-    /// Whether a choice would show the other language from the one on screen now.
-    static func changes(_ c: Choice) -> Bool {
-        switch c {
-        case .en: return chinese
-        case .zhHans: return !chinese
-        case .system: return (Locale.preferredLanguages.first ?? "").hasPrefix("zh") != chinese
-        }
+        let was = chinese
+        chinese = shows(c)
+        return chinese != was
     }
 }
 

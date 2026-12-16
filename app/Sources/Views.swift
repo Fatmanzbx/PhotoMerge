@@ -100,7 +100,7 @@ struct SourceCard: View {
     @State private var confirmRemove = false
     @State private var editing = false
     @State private var draft = ""
-    static let presets = [L("Screenshots"), L("WhatsApp Images"), L("Thumbnails"), "*.png", "*.gif", ".trashed-*"]
+    static var presets: [String] { [L("Screenshots"), L("WhatsApp Images"), L("Thumbnails"), "*.png", "*.gif", ".trashed-*"] }
 
     var body: some View {
         Card {
@@ -402,6 +402,8 @@ struct ReviewCard: View {
 }
 
 struct GroupRow: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let group: Engine.Group
 
     var body: some View {
@@ -614,6 +616,7 @@ struct GroupDetail: View {
 /// Two copies at the same size, side by side — or flipped in one frame, which is
 /// how a difference in crop, colour or sharpness actually becomes visible.
 struct CompareView: View {
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     @Environment(\.dismiss) private var dismiss
     let files: [Engine.FileRow]
     @State private var a = 0
@@ -1088,6 +1091,8 @@ struct BallotCard: View {
 }
 
 struct CandidateRow: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let candidate: Ballot.Candidate
     let leading: Bool
     let showWorking: Bool
@@ -1147,6 +1152,8 @@ struct AnyButtonStyle: PrimitiveButtonStyle {
 }
 
 struct CoverageCard: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let title: String, have: Int, total: Int, note: String
     private var pct: Int { total > 0 ? have * 100 / total : 0 }
 

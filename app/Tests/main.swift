@@ -2540,6 +2540,18 @@ func testLang() {
     eq("an unknown stored value is shown as it is", Ldyn("something new"), "something new")
     eq("dates read the Chinese way", pretty("2023:07:03 17:19:00"), "2023年7月3日 17:19")
     eq("the day alone", prettyDay("2023:07:03 17:19:00"), "2023年7月3日")
+    // switching takes effect at once, with no restart
+    do {
+        let ud = UserDefaults.standard, before = ud.string(forKey: Lang.defaultsKey)
+        defer { if let b = before { ud.set(b, forKey: Lang.defaultsKey) } else { ud.removeObject(forKey: Lang.defaultsKey) }; Lang.chinese = true }
+        check("switching to English changes the screen", Lang.set(.en))
+        eq("and the next sentence is English", L("Moved \(n) photo\(n == 1 ? "" : "s") into \(name)"), "Moved 3 photos into IMG_1.jpg")
+        eq("dates too", pretty("2023:07:03 17:19:00").contains("年"), false)
+        check("choosing it again changes nothing", !Lang.set(.en))
+        check("switching back to Chinese changes the screen", Lang.set(.zhHans))
+        check("and the next sentence is Chinese", !L("Moved \(n) photo\(n == 1 ? "" : "s") into \(name)").contains("Moved"))
+        eq("the choice is remembered", Lang.choice, .zhHans)
+    }
     // every placeholder a translation uses is one the English sentence has
     var bad: [String] = []
     for (k, v) in t.strings {

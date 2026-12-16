@@ -54,6 +54,7 @@ struct FillView: View {
                 ForEach(Manual.Filter.allCases) { Text(Ldyn($0.rawValue)).tag($0) }
             }
             .labelsHidden().fixedSize()
+            .id(Lang.chinese)   // a pop-up keeps its old title when its items change language
             Text(L("\(engine.fillRows.count) shown") + (selected.isEmpty ? "" : L(" · \(selected.count) selected")))
                 .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
@@ -131,6 +132,8 @@ private struct CellFrames: PreferenceKey {
 }
 
 struct FillCell: View {
+
+    @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let row: Manual.Row
     let side: CGFloat
     let selected: Bool
