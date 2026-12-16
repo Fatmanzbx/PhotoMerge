@@ -218,6 +218,9 @@ final class Engine: ObservableObject {
             }
             if !r.denied.isEmpty {
                 self.notice = "macOS did not let PhotoMerge read \((r.denied[0] as NSString).lastPathComponent). Allow it under System Settings → Privacy & Security → Files and Folders, then read again."
+            } else if !r.unreadable.isEmpty {
+                let n = r.unreadable.count
+                self.notice = "\(n) folder\(n == 1 ? "" : "s") could not be opened (\((r.unreadable[0] as NSString).lastPathComponent)\(n == 1 ? "" : " and others")). What was known of the photos inside is kept; nothing is removed."
             }
         }
     }
@@ -657,7 +660,8 @@ final class Engine: ObservableObject {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
                 self.notice = "Removed \(u.removed) written file\(u.removed == 1 ? "" : "s")"
-                    + (u.keptChanged > 0 ? "; kept \(u.keptChanged) you have changed since" : "") + ". Originals untouched."
+                    + (u.keptChanged > 0 ? "; kept \(u.keptChanged) you have changed since" : "")
+                    + (u.onlyCopies > 0 ? "; kept \(u.onlyCopies) whose originals are gone" : "") + ". Originals untouched."
                 self.actReport = nil
                 self.refreshActSummary()
             }

@@ -190,7 +190,7 @@ enum Act {
         }
     }
 
-    struct Report { var planned = 0, written = 0, alreadyDone = 0, failed = 0, stopped = false
+    struct Report { var planned = 0, written = 0, alreadyDone = 0, failed = 0, onlyCopies = 0, stopped = false
                     var failures: [(String, String)] = [] }
 
     static let partialMarker = ".photomerge-partial"
@@ -289,9 +289,8 @@ enum Act {
     /// keeper change or a regroup the old canonical would otherwise stay on disk and
     /// the new one be written beside it as `_2` (review finding 3). Such a file is
     /// removed if it is still exactly as written, and its row goes; a file changed
-    /// since is left alone but its row goes too, so it is never counted. A row whose
-    /// file id now points at a different path — ids are reused after Clear — is
-    /// dropped outright (review finding 4).
+    /// since is left alone but its row goes too, so it is never counted. A file is
+    /// never removed because its original has gone: that is not a keeper change.
     static func retire(_ c: Catalog, root: String) {
         let fm = FileManager.default
         // A row whose file id or path no longer matches — a rescan gave the file a new
@@ -323,16 +322,24 @@ enum Act {
                     let st = try c.prepare("UPDATE output SET file_id = ?, source = ? WHERE file_id = ?;")
                     st.bind(1, newID).bind(2, newPath).bind(3, id).done(); st.finalize()
                 }
-            } else {
-                let path = (root as NSString).appendingPathComponent(target)
-                if let written, Extractor.shaOfFile(path) == written { try? fm.removeItem(atPath: path) }
-                try? c.transaction { let st = try c.prepare("DELETE FROM output WHERE file_id = ?;"); st.bind(1, id).done(); st.finalize() }
+            } else if id > 0 {
+                // The original is no longer in the catalog — deleted to free a card, on a
+                // drive that is away, in a folder that could not be read. The copy written
+                // here may now be the only one: it is never removed. Its row is kept as an
+                // only copy, under a negative id so the file id can be given to another
+                // file without the two being confused (audit D1; this branch used to
+                // delete the file).
+                _ = written
+                try? c.transaction {
+                    let st = try c.prepare("UPDATE output SET file_id = (SELECT MIN(MIN(file_id), 0) - 1 FROM output) WHERE file_id = ?;")
+                    st.bind(1, id).done(); st.finalize()
+                }
             }
         }
         var stale: [(Int, String, String?)] = []
         if let st = try? c.prepare("""
             SELECT o.file_id, o.target, o.written_sha FROM output o
-            WHERE o.root = ? AND o.state = 'verified'
+            WHERE o.root = ? AND o.state = 'verified' AND o.file_id > 0
               AND NOT EXISTS (SELECT 1 FROM member m WHERE m.file_id = o.file_id AND m.role IN ('canonical','companion'));
             """) {
             st.bind(1, root)
@@ -413,7 +420,8 @@ enum Act {
             st.finalize()
         }
         var report = Report(planned: jobs.count,
-                            alreadyDone: c.scalarInt("SELECT COUNT(*) FROM output WHERE state='verified';"))
+                            alreadyDone: c.scalarInt("SELECT COUNT(*) FROM output WHERE state='verified';"),
+                            onlyCopies: onlyCopies(c))
         guard !jobs.isEmpty else { return report }
         let lock = NSLock()
         let fm = FileManager.default
@@ -509,11 +517,11 @@ enum Act {
 
     // MARK: undo
 
-    struct UndoReport { var removed = 0, keptChanged = 0, missing = 0 }
+    struct UndoReport { var removed = 0, keptChanged = 0, missing = 0, onlyCopies = 0 }
 
     /// Remove what was written — only files that are still exactly what was written.
-    /// A file changed since (edited, re-tagged) is left alone and reported. The
-    /// originals are never involved.
+    /// A file changed since (edited, re-tagged) is left alone and reported, and so is
+    /// one whose original is no longer known. The originals are never involved.
     static func undo(_ c: Catalog, root givenRoot: String, progress: (Int, Int) -> Void = { _, _ in }) -> UndoReport {
         let root = canonicalRoot(givenRoot)
         var r = UndoReport()
@@ -530,6 +538,8 @@ enum Act {
             progress(n, rows.count)
             let path = (root as NSString).appendingPathComponent(target)
             guard fm.fileExists(atPath: path) else { r.missing += 1; forget(c, id); continue }
+            // its original is no longer known: this may be the only copy, and stays
+            guard id > 0 else { r.onlyCopies += 1; continue }
             guard Extractor.shaOfFile(path) == sha else { r.keptChanged += 1; continue }
             try? fm.removeItem(atPath: path)
             dirs.insert((path as NSString).deletingLastPathComponent)
@@ -551,6 +561,11 @@ enum Act {
             }
         }
         return r
+    }
+
+    /// Files in the clean library whose originals are no longer in the catalog.
+    static func onlyCopies(_ c: Catalog) -> Int {
+        c.scalarInt("SELECT COUNT(*) FROM output WHERE file_id < 0 AND state = 'verified';")
     }
 
     private static func forget(_ c: Catalog, _ id: Int) {

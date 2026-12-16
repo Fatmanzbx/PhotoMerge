@@ -1204,6 +1204,76 @@ func testActRules() {
     check("nor is its date", copied["EXIF:DateTimeOriginal"] == nil)
 }
 
+/// A clean library must never lose a file because its original went away (audit D1, D2):
+/// saving again after originals were deleted, or while a folder could not be read, used
+/// to remove the clean copies — by then possibly the only ones.
+func testSaveAgain() {
+    print("\nsaving again after originals have gone")
+    guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
+    let fm = FileManager.default
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-again-\(UUID().uuidString)")
+    let src = dir.appendingPathComponent("src"), trip = src.appendingPathComponent("trip"), out = dir.appendingPathComponent("out")
+    try? fm.createDirectory(at: trip, withIntermediateDirectories: true)
+    defer { _ = chmod(trip.path, 0o755); try? fm.removeItem(at: dir) }
+    for (i, day) in ["01", "02", "03"].enumerated() {
+        writeJPEG(src.appendingPathComponent("p\(i).jpg"), seed: 40 + i, side: 200, exifDate: "2021:06:\(day) 10:00:00")
+    }
+    for (i, day) in ["01", "02"].enumerated() {
+        writeJPEG(trip.appendingPathComponent("t\(i).jpg"), seed: 50 + i, side: 200, exifDate: "2021:07:\(day) 10:00:00")
+    }
+    guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { check("opens", false); return }
+    try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                         st.bind(1, src.path).done(); st.finalize() }
+    func analyse() -> Ingest.ScanReport {
+        let r = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+        _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+        return r
+    }
+    func library() -> [String] {
+        ((try? fm.subpathsOfDirectory(atPath: out.path)) ?? []).filter { $0.hasSuffix(".jpg") }.sorted()
+    }
+    _ = analyse()
+    eq("five photographs are saved", (try? Act.run(c, root: out.path, workers: 2))?.written, 5)
+    let full = library()
+
+    // a folder that cannot be read is not a folder whose files are gone
+    _ = chmod(trip.path, 0o000)
+    let denied = analyse()
+    eq("an unreadable folder's files are not forgotten", denied.removed, 0)
+    _ = try? Act.run(c, root: out.path, workers: 2)
+    eq("and saving again leaves the clean library whole", library(), full)
+    _ = chmod(trip.path, 0o755)
+
+    // the originals are deleted to free the card, one new photograph is added
+    let p0 = fm.contents(atPath: src.appendingPathComponent("p0.jpg").path)
+    try? fm.removeItem(at: src.appendingPathComponent("p0.jpg"))
+    try? fm.removeItem(at: src.appendingPathComponent("p1.jpg"))
+    writeJPEG(src.appendingPathComponent("p9.jpg"), seed: 49, side: 200, exifDate: "2021:08:01 10:00:00")
+    let after = analyse()
+    eq("the deleted originals leave the catalog", after.removed, 2)
+    let second = try? Act.run(c, root: out.path, workers: 2)
+    eq("the new photograph is written", second?.written, 1)
+    eq("and the copies whose originals are gone are still there", library().count, 6)
+    check("each of them", full.allSatisfy { library().contains($0) })
+    eq("they are counted as only copies", second?.onlyCopies, 2)
+    eq("a third save changes nothing", (try? Act.run(c, root: out.path, workers: 2))?.written, 0)
+    eq("and still keeps them", library().count, 6)
+
+    // an original that comes back is recognised: nothing is written twice
+    try? p0?.write(to: src.appendingPathComponent("p0.jpg"))
+    _ = analyse()
+    let back = try? Act.run(c, root: out.path, workers: 2)
+    eq("an original that returns is not written again", back?.written, 0)
+    eq("and is no longer an only copy", back?.onlyCopies, 1)
+    eq("the library is unchanged", library().count, 6)
+
+    // undo removes what still has an original, never an only copy
+    let u = Act.undo(c, root: out.path)
+    eq("undo removes the copies that have originals", u.removed, 5)
+    eq("and keeps the one that is the only copy", u.onlyCopies, 1)
+    eq("which is still on disk", library().count, 1)
+}
+
 func testAct() {
     print("\nwriting a merged copy")
     guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
@@ -1925,6 +1995,7 @@ testTakeoutEndToEnd()
 testCompanions()
 testExifTool()
 testAct()
+testSaveAgain()
 testAudit()
 testManual()
 testGuide()

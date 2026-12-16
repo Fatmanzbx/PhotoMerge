@@ -56,6 +56,9 @@ enum Ingest {
         var unavailable: [String] = []
         /// Sources macOS would not let the app read: a folder it was denied access to.
         var denied: [String] = []
+        /// Folders inside a source that could not be opened; what was known of their
+        /// files is kept.
+        var unreadable: [String] = []
         /// Files that are not a photo or video the app can read — camcorder AVIs,
         /// documents, unknown RAW containers — counted so nobody mistakes "all read"
         /// for "all seen" (review finding 5).
@@ -127,8 +130,14 @@ enum Ingest {
                 defer { free(r) }
                 return String(cString: r)
             }()
+            // A folder the walk could not open — no permission, a share that dropped —
+            // is not a folder whose files are gone: nothing under it is forgotten
+            // (audit D2; without this its files left the catalog, and their clean copies
+            // with them).
+            var unread: [String] = []
             if let e = FileManager.default.enumerator(at: base, includingPropertiesForKeys: keys,
-                                                      options: [.skipsHiddenFiles]) {
+                                                      options: [.skipsHiddenFiles],
+                                                      errorHandler: { url, _ in unread.append(url.path); return true }) {
                 for case let u as URL in e {
                     if stop.isSet { complete = false; break }
                     if let limit, r.seen >= limit { complete = false; break }
@@ -187,7 +196,10 @@ enum Ingest {
                     let st = try c.prepare("UPDATE source SET unrecognised = ?, unrecognised_kinds = ? WHERE id = ?;")
                     st.bind(1, skipped.values.reduce(0, +)).bind(2, kinds.isEmpty ? nil : kinds).bind(3, sid).done(); st.finalize()
                 }
-                let gone = known.keys.filter { !seen.contains($0) }
+                r.unreadable += unread
+                let gone = known.keys.filter { p in
+                    !seen.contains(p) && !unread.contains { p == $0 || p.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+                }
                 if !gone.isEmpty {
                     try? c.transaction {
                         let del = try c.prepare("DELETE FROM file WHERE path = ?;")
