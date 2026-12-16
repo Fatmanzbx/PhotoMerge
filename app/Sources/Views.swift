@@ -442,16 +442,54 @@ struct GroupDetail: View {
     @EnvironmentObject var engine: Engine
     let group: Engine.Group
     @State private var compare = false
+    /// A choice that would leave the Live Photo behind, waiting for a yes.
+    @State private var pending: Engine.FileRow?
 
     /// "2 copies of one photograph" misled when the extra was not a photograph
     /// at all but a second copy of the Live Photo's clip, as Photos sometimes keeps.
     private var headline: String {
         let dups = group.files.filter { $0.role == "duplicate" }
-        let clips = dups.filter { ($0.reason ?? "").contains("motion clip") }.count
+        let clips = dups.filter(\.isClip).count
         if clips > 0, clips == dups.count {
             return L("One photograph, with \(clips == 1 ? L("an extra copy") : L("\(clips) extra copies")) of its Live Photo clip")
         }
         return group.method == "same recording" ? L("\(group.size) copies of one recording") : L("\(group.size) copies of one photograph")
+    }
+
+    /// Everything that stays — the photo and, for a Live Photo, its clip — and
+    /// everything left out. Shown apart, so the clip does not look discarded.
+    private var kept: [Engine.FileRow] {
+        group.files.filter { $0.role == "canonical" } + group.files.filter { $0.role == "companion" }
+    }
+    private var leftOut: [Engine.FileRow] { group.files.filter { $0.role == "duplicate" } }
+    private var clip: Engine.FileRow? { group.files.first { $0.role == "companion" } }
+
+    /// The copies a person can choose between, in a fixed order: the number beside
+    /// each is its key, and it stays with that copy whichever is kept.
+    private var choosable: [Engine.FileRow] { group.files.filter { !$0.isClip }.sorted { $0.id < $1.id } }
+    private func number(_ f: Engine.FileRow) -> Int? {
+        guard !f.isClip, choosable.count > 1, let i = choosable.firstIndex(where: { $0.id == f.id }), i < 9 else { return nil }
+        return i + 1
+    }
+
+    private var summary: String {
+        let k = clip == nil ? L("Keeping 1 file.") : L("Keeping 2 files — the photo and its Live Photo clip.")
+        let n = leftOut.count
+        let out = n == 1 ? L("Leaving out 1 extra copy (\(byteString(group.wasted))).")
+                         : L("Leaving out \(n) extra copies (\(byteString(group.wasted))).")
+        return k + L(" ") + out
+    }
+
+    /// Choosing a copy that is not the Live Photo's still keeps the clip only as a
+    /// video of its own: Photos pairs the two by an identifier only the still carries.
+    private func choose(_ f: Engine.FileRow) {
+        guard f.role != "canonical", !f.isClip else { return }
+        if let cid = clip?.contentID,
+           group.files.first(where: { $0.role == "canonical" })?.contentID == cid, f.contentID != cid {
+            pending = f
+        } else {
+            engine.keep(f.id, in: group)
+        }
     }
 
     var body: some View {
@@ -461,8 +499,40 @@ struct GroupDetail: View {
                 VStack(alignment: .leading, spacing: D.Space.xs) {
                     Text(headline)
                         .font(.system(size: 28, weight: .semibold))
-                    Text(LocalizedStringKey(L("Keeping the copy marked **KEEP**. The rest are \(byteString(group.wasted)) of duplicate data.")))
+                    Text(summary)
                         .font(.system(size: 18)).foregroundStyle(.secondary)
+                }
+
+                // the copies first: choosing one is what this screen is for
+                HStack {
+                    SectionLabel(text: L("Kept"))
+                    Spacer()
+                    if choosable.count > 1 {
+                        Button { compare = true } label: { Label(L("Compare"), systemImage: "rectangle.split.2x1") }
+                            .controlSize(.regular)
+                            .help(L("Side by side at the same size, or flip between them (space)"))
+                    }
+                }
+                VStack(spacing: 0) {
+                    ForEach(kept, id: \.id) { f in
+                        CopyRow(file: f, group: group, number: number(f), choose: choose)
+                    }
+                }
+                .background(D.keep.opacity(0.06), in: RoundedRectangle(cornerRadius: D.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: D.Radius.card).strokeBorder(D.keep.opacity(0.45), lineWidth: 1))
+
+                if !leftOut.isEmpty {
+                    SectionLabel(text: L("Left out · \(byteString(group.wasted))"))
+                    VStack(spacing: D.Space.s) {
+                        ForEach(leftOut, id: \.id) { f in
+                            CopyRow(file: f, group: group, number: number(f), choose: choose)
+                                .overlay(RoundedRectangle(cornerRadius: D.Radius.card).strokeBorder(.quaternary, lineWidth: 0.5))
+                        }
+                    }
+                }
+                if choosable.count > 1 {
+                    TipBanner(id: "keep-keys", icon: "keyboard",
+                              text: L("Press 1–9 to keep a different copy, or space to compare them side by side."))
                 }
 
                 // what the resolver decided, and on what evidence
@@ -486,40 +556,29 @@ struct GroupDetail: View {
                                 source: group.placeSource == "none" ? "" : (group.placeSource ?? ""))
                     }
                 }
-
-                TipBanner(id: "keep-keys", icon: "keyboard",
-                          text: L("Press 1–9 to keep a different copy, or space to compare them side by side."))
-                // the copies
-                HStack {
-                    SectionLabel(text: L("The copies"))
-                    Spacer()
-                    Button { compare = true } label: { Label(L("Compare"), systemImage: "rectangle.split.2x1") }
-                        .controlSize(.regular)
-                        .help(L("Side by side at the same size, or flip between them (space)"))
-                }
-                // The number beside a copy is the key that keeps it. A Live Photo's clip
-                // takes no number, so the count skips it — before this, every copy listed
-                // after a clip showed a number one higher than its key (audit R16).
-                let copies = group.files.filter { $0.role != "companion" }
-                ForEach(group.files, id: \.id) { f in
-                    CopyRow(file: f, group: group, index: copies.firstIndex { $0.id == f.id })
-                }
             }
             .padding(20)
         }
-        .sheet(isPresented: $compare) { CompareView(files: group.files.filter { $0.role != "companion" }) }
+        .sheet(isPresented: $compare) { CompareView(files: choosable) }
+        .alert(L("This copy is not the Live Photo"),
+               isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            Button(L("Keep this one anyway")) {
+                if let p = pending { engine.keep(p.id, in: group) }
+                pending = nil
+            }
+            Button(L("Cancel"), role: .cancel) { pending = nil }
+        } message: {
+            Text(L("Its motion clip will be kept as a separate video, so the photo will no longer move in Photos."))
+        }
         // keyboard-first (PLAN §5): 1–9 keeps that copy, space compares
         .focusable()
         .focusEffectDisabled()
-        .onKeyPress(.space) { compare = true; return .handled }
+        .onKeyPress(.space) { if choosable.count > 1 { compare = true }; return .handled }
         .onKeyPress(characters: .decimalDigits) { press in
-            guard let n = Int(press.characters), n >= 1 else { return .ignored }
-            let copies = group.files.filter { $0.role != "companion" }
-            guard n <= copies.count else { return .ignored }
-            let f = copies[n - 1]
+            guard let n = Int(press.characters), n >= 1, n <= min(9, choosable.count), choosable.count > 1 else { return .ignored }
             // the key of the copy already kept changes nothing: it used to withdraw a
             // choice the person had made
-            if f.role != "canonical" { engine.keep(f.id, in: group) }
+            choose(choosable[n - 1])
             return .handled
         }
     }
@@ -630,20 +689,31 @@ struct CopyRow: View {
     @EnvironmentObject var engine: Engine
     let file: Engine.FileRow
     var group: Engine.Group? = nil
-    var index: Int? = nil
+    var number: Int? = nil
+    var choose: ((Engine.FileRow) -> Void)? = nil
     @State private var hovering = false
 
     private var chosenByYou: Bool { file.reason == "kept: you chose this copy" }
 
+    /// What this file is, in a line.
+    private var detail: String? {
+        if file.role == "companion" { return L("Saved with the photo above, as one Live Photo") }
+        if file.isClip { return L("Another copy of the same clip — nothing to choose") }
+        return file.reason.map(Ldyn)
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: D.Space.m) {
+        HStack(alignment: .center, spacing: D.Space.m) {
             Thumb(path: file.path, side: 104)
             VStack(alignment: .leading, spacing: D.Space.xs) {
                 HStack(spacing: D.Space.s) {
                     if file.role == "canonical" {
                         Badge(text: chosenByYou ? L("KEEP · YOUR CHOICE") : L("KEEP"), color: D.keep)
                     } else if file.role == "companion" {
+                        Badge(text: L("KEEP"), color: D.keep)
                         Badge(text: L("LIVE PHOTO CLIP"), color: .blue)
+                    } else if file.isClip {
+                        Badge(text: L("EXTRA CLIP"), color: .secondary)
                     } else {
                         Badge(text: L("DUPLICATE"), color: .secondary)
                     }
@@ -655,11 +725,12 @@ struct CopyRow: View {
                 Text((file.path as NSString).lastPathComponent)
                     .font(.system(size: 21, weight: .medium))
                     .textSelection(.enabled)
+                    .lineLimit(1).truncationMode(.middle)
                 Text((file.path as NSString).deletingLastPathComponent)
                     .font(.system(size: 18)).foregroundStyle(.tertiary)
                     .lineLimit(1).truncationMode(.head)
-                if let r = file.reason {
-                    Text(Ldyn(r)).font(.system(size: 15)).foregroundStyle(.secondary)
+                if let detail {
+                    Text(detail).font(.system(size: 15)).foregroundStyle(.secondary)
                 }
                 HStack(spacing: D.Space.m) {
                     Button {
@@ -669,11 +740,6 @@ struct CopyRow: View {
                             .font(.system(size: 15))
                     }
                     .buttonStyle(.link)
-                    if let group, file.role == "duplicate" {
-                        Button(L("Keep this copy instead")) { engine.keep(file.id, in: group) }
-                            .buttonStyle(.link).font(.system(size: 15))
-                            .disabled(engine.progress.running)
-                    }
                     if let group, file.role == "canonical", chosenByYou {
                         Button(L("Let the app choose")) { engine.keep(nil, in: group) }
                             .buttonStyle(.link).font(.system(size: 15))
@@ -683,25 +749,23 @@ struct CopyRow: View {
                 .padding(.top, 1)
             }
             Spacer(minLength: 0)
-            if let index, index < 9, file.role != "companion" {
-                Text("\(index + 1)")
+            if file.role == "duplicate", !file.isClip, let choose {
+                Button(L("Keep this one instead")) { choose(file) }
+                    .controlSize(.large)
+                    .disabled(engine.progress.running)
+            }
+            if let number {
+                Text("\(number)")
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 18, height: 18)
+                    .frame(width: 22, height: 22)
                     .background(.quinary, in: RoundedRectangle(cornerRadius: 4))
-                    .help(L("Press \(index + 1) to keep this copy"))
+                    .help(L("Press \(number) to keep this copy"))
             }
         }
         .padding(D.Space.m)
         .background(hovering ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
                     in: RoundedRectangle(cornerRadius: D.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: D.Radius.card)
-                .strokeBorder(file.role == "canonical"
-                              ? AnyShapeStyle(D.keep.opacity(0.35))
-                              : AnyShapeStyle(.quaternary),
-                              lineWidth: file.role == "canonical" ? 1 : 0.5)
-        )
         .onHover { hovering = $0 }
     }
 }

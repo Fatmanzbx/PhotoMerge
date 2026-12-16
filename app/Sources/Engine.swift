@@ -1203,6 +1203,11 @@ final class Engine: ObservableObject {
         let role: String
         let reason: String?
         let w: Int, h: Int, bytes: Int
+        var contentID: String? = nil   // Apple's Live Photo identifier, still and clip alike
+
+        /// The Live Photo's motion clip, or another copy of it: saved with the photo,
+        /// never a copy to choose between.
+        var isClip: Bool { role == "companion" || reason == "duplicate: another copy of the motion clip" }
     }
 
     /// The survey for one source: what is in it, and how far reading it has got.
@@ -1336,14 +1341,15 @@ final class Engine: ObservableObject {
         for i in out.indices {
             var files: [FileRow] = []
             if let st = try? c.prepare("""
-                SELECT f.id, f.path, m.role, m.reason, f.width, f.height, f.size
+                SELECT f.id, f.path, m.role, m.reason, f.width, f.height, f.size, f.content_id
                 FROM member m JOIN file f ON f.id = m.file_id
                 WHERE m.cluster_id = \(out[i].id)
                 ORDER BY CASE m.role WHEN 'canonical' THEN 0 ELSE 1 END, f.size DESC;
                 """) {
                 while st.step() {
                     files.append(FileRow(id: st.int(0), path: st.text(1) ?? "", role: st.text(2) ?? "",
-                                         reason: st.text(3), w: st.int(4), h: st.int(5), bytes: st.int(6)))
+                                         reason: st.text(3), w: st.int(4), h: st.int(5), bytes: st.int(6),
+                                         contentID: st.text(7)))
                 }
                 st.finalize()
             }

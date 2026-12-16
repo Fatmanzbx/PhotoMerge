@@ -21,7 +21,7 @@ enum HelpContent {
         **4 · Save.** Either a clean new library, or a tidy-up in place. Nothing is changed before this step.
         """)),
         .init(id: "dupes", title: L("Duplicates and edited copies"), icon: "square.on.square", body: L("""
-        **Duplicates** are copies of one photo — the same file saved twice, or re-saved at a different size or quality. PhotoMerge keeps the best copy of each (the most pixels, then the copy that names its camera and is in the format it was taken in, then the largest file) and treats the rest as extras. To keep a different one, open the group and choose *Keep this copy instead*, or press its number key.
+        **Duplicates** are copies of one photo — the same file saved twice, or re-saved at a different size or quality. PhotoMerge keeps the best copy of each (the most pixels, then the copy that names its camera and is in the format it was taken in, then the largest file) and treats the rest as extras. To keep a different one, open the group and choose *Keep this one instead*, or press its number key. A Live Photo's motion clip is kept with its photo.
 
         Two photos taken a second apart are never duplicates, however alike: every copy of one photo shares the moment it was taken, and burst frames do not.
 
