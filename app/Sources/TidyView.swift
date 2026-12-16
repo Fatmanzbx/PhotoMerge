@@ -8,7 +8,7 @@ struct TidyView: View {
         let p = engine.tidyPlan
         Card {
             VStack(alignment: .leading, spacing: D.Space.m) {
-                if p.candidates.isEmpty && p.inPhotosLibrary == 0 {
+                if p.candidates.isEmpty && p.inPhotosLibrary == 0 && p.richer == 0 {
                     Label(engine.tidied > 0 ? "All extra copies are in the Trash." : "There are no extra copies to move.",
                           systemImage: "checkmark.circle.fill").foregroundStyle(D.keep)
                 } else if !p.candidates.isEmpty {
@@ -27,6 +27,13 @@ struct TidyView: View {
                         Text("\(p.inPhotosLibrary) extra cop\(p.inPhotosLibrary == 1 ? "y is" : "ies are") inside your Photos library and cannot be tidied from here — moving files out of a Photos library damages it. Delete them in Photos, or save a clean library instead.")
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(D.attention) }
+                    .font(.system(size: 18))
+                }
+                if p.richer > 0 {
+                    Label {
+                        Text("\(p.richer) extra cop\(p.richer == 1 ? "y holds" : "ies hold") a date, a place or a camera name that the copy being kept does not, so \(p.richer == 1 ? "it stays" : "they stay") where \(p.richer == 1 ? "it is" : "they are"). Choose that copy as the one to keep, or save a clean library, which writes the date and place into the kept copy.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: { Image(systemName: "info.circle.fill").foregroundStyle(D.attention) }
                     .font(.system(size: 18))
                 }
                 if engine.tidied > 0 {

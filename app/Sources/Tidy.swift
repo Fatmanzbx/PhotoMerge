@@ -15,11 +15,18 @@ enum Tidy {
         let fileID: Int, path: String, sha: String?
         let keptPath: String, keptSha: String?
         let bytes: Int
+        /// The same bytes as the kept copy, or the same pixels: nothing is lost with it.
+        /// False for a look-alike — resized, re-compressed — which a person confirms.
+        var identical = true
     }
 
     struct Plan: Equatable {
         var candidates: [Candidate] = []
         var inPhotosLibrary = 0          // refused: rule 1
+        /// Refused: the extra carries a date, a place or a camera name that its kept
+        /// copy does not. Tidying moves files and rewrites none, so that would leave
+        /// the only record of it in the Trash (audit D5).
+        var richer = 0
         var bytes: Int { candidates.reduce(0) { $0 + $1.bytes } }
     }
 
@@ -30,7 +37,11 @@ enum Tidy {
     static func plan(_ c: Catalog) -> Plan {
         var p = Plan()
         if let st = try? c.prepare("""
-            SELECT d.file_id, fd.path, fd.sha256, fk.path, fk.sha256, fd.size
+            SELECT d.file_id, fd.path, fd.sha256, fk.path, fk.sha256, fd.size,
+                   (fd.captured_at IS NOT NULL AND fk.captured_at IS NULL)
+                   OR (fd.lat IS NOT NULL AND fk.lat IS NULL)
+                   OR (fd.make IS NOT NULL AND fk.make IS NULL AND fk.model IS NULL),
+                   (fd.sha256 IS NOT NULL AND fd.sha256 IS fk.sha256) OR (fd.pixel_hash IS NOT NULL AND fd.pixel_hash IS fk.pixel_hash)
             FROM member d JOIN file fd ON fd.id = d.file_id
             JOIN member k ON k.cluster_id = d.cluster_id AND k.role = 'canonical'
             JOIN file fk ON fk.id = k.file_id
@@ -41,8 +52,10 @@ enum Tidy {
             while st.step() {
                 let path = st.text(1) ?? ""
                 if isInsidePhotosLibrary(path) { p.inPhotosLibrary += 1; continue }
+                if st.int(6) != 0 { p.richer += 1; continue }
                 p.candidates.append(Candidate(fileID: st.int(0), path: path, sha: st.text(2),
-                                              keptPath: st.text(3) ?? "", keptSha: st.text(4), bytes: st.int(5)))
+                                              keptPath: st.text(3) ?? "", keptSha: st.text(4), bytes: st.int(5),
+                                              identical: st.int(7) != 0))
             }
             st.finalize()
         }

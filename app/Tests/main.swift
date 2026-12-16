@@ -1704,6 +1704,85 @@ func testTidy() {
     _ = kept
 }
 
+func testKeeper() {
+    print("\nwhich copy is kept")
+    let fm = FileManager.default
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-keep-\(UUID().uuidString)")
+    let src = dir.appendingPathComponent("src"), fakeTrash = dir.appendingPathComponent("trash")
+    for d in [src, fakeTrash] { try? fm.createDirectory(at: d, withIntermediateDirectories: true) }
+    defer { try? fm.removeItem(at: dir) }
+
+    // is the file all there?
+    let whole = dir.appendingPathComponent("whole.jpg")
+    writeScene(whole, seed: 7, side: 480, quality: 0.9, subjectAt: 0.3)
+    let bytes = fm.contents(atPath: whole.path) ?? Data()
+    eq("a whole JPEG is whole", Integrity.check(bytes), true)
+    eq("one cut at 97% is not", Integrity.check(bytes.prefix(bytes.count * 97 / 100)), false)
+    eq("nor one cut in half", Integrity.check(bytes.prefix(bytes.count / 2)), false)
+    eq("zero padding after the end is harmless", Integrity.check(bytes + Data(repeating: 0, count: 5000)), true)
+    eq("so is a clip appended to it, as a motion photo has",
+       Integrity.check(bytes + Data([0, 0, 0, 24]) + Data("ftypmp42".utf8) + Data(repeating: 7, count: 9000)), true)
+    let png = dir.appendingPathComponent("whole.png")
+    if let s = CGImageSourceCreateWithURL(whole as CFURL, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil),
+       let d = CGImageDestinationCreateWithURL(png as CFURL, "public.png" as CFString, 1, nil) {
+        CGImageDestinationAddImage(d, im, nil); CGImageDestinationFinalize(d)
+    }
+    let pb = fm.contents(atPath: png.path) ?? Data()
+    eq("a whole PNG is whole", Integrity.check(pb), true)
+    eq("a cut PNG is not", Integrity.check(pb.prefix(pb.count * 9 / 10)), false)
+    eq("a format it does not know is not judged", Integrity.check(Data("II*\0 some tiff bytes here".utf8)), nil)
+
+    // the ranking: a damaged file never beats a whole one, however many pixels it claims
+    let rk = Clusterer.cluster([
+        .init(id: 1, sha: "a", pixel: "p", dhash: 1, bytes: 9000, width: 400, height: 400, thumb: detailed(1), damaged: true),
+        .init(id: 2, sha: "b", pixel: "p", dhash: 1, bytes: 5000, width: 300, height: 300, thumb: detailed(1)),
+    ], radius: 4)
+    eq("a whole copy is kept over a larger one cut short", rk.groups.first.map { $0.canonical }, 1)
+
+    // end to end: the truncated original and its whole, smaller re-save
+    writeScene(src.appendingPathComponent("big.jpg"), seed: 7, side: 480, quality: 0.9, subjectAt: 0.3)
+    writeScene(src.appendingPathComponent("small.jpg"), seed: 7, side: 360, quality: 0.9, subjectAt: 0.3)
+    if let b = fm.contents(atPath: src.appendingPathComponent("big.jpg").path) {
+        try? b.prefix(b.count * 97 / 100).write(to: src.appendingPathComponent("big.jpg"))
+    }
+    // and a pair where only the extra carries the date
+    writeScene(src.appendingPathComponent("bare.jpg"), seed: 9, side: 480, quality: 0.9, subjectAt: 0.6)
+    writeScene(src.appendingPathComponent("dated.jpg"), seed: 9, side: 360, quality: 0.9, subjectAt: 0.6, exifDate: "2020:02:02 10:00:00")
+    guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { check("opens", false); return }
+    try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                         st.bind(1, src.path).done(); st.finalize() }
+    _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2); _ = try? Pipeline.cluster(c, radius: 4)
+    func role(_ name: String) -> String? {
+        guard let st = try? c.prepare("SELECT m.role FROM member m JOIN file f ON f.id = m.file_id WHERE f.path LIKE ?;") else { return nil }
+        defer { st.finalize() }; st.bind(1, "%/" + name); return st.step() ? st.text(0) : nil
+    }
+    eq("the catalog records the cut file", c.scalarInt("SELECT COUNT(*) FROM file WHERE intact = 0;"), 1)
+    // The grey band below the cut is a difference in one place, so the pair is put
+    // to the person rather than merged; they say it is one photograph.
+    func fid(_ name: String) -> Int { c.scalarInt("SELECT id FROM file WHERE path LIKE '%/\(name)';") }
+    Pipeline.decide(c, fid("big.jpg"), fid("small.jpg"), same: true)
+    _ = try? Pipeline.cluster(c, radius: 4)
+    eq("the pair is still one photograph", c.scalarInt("SELECT COUNT(*) FROM cluster WHERE size = 2;"), 2)
+    eq("the whole re-save is kept", role("small.jpg"), "canonical")
+    eq("the cut original is the extra", role("big.jpg"), "duplicate")
+    // a catalog from before the check: the column is empty, and is filled on the next read
+    try? c.transaction { try c.run("UPDATE file SET intact = NULL;") }
+    _ = Ingest.extract(c, workers: 2)
+    eq("an older catalog is checked once", c.scalarInt("SELECT COUNT(*) FROM file WHERE intact IS NULL;"), 0)
+    eq("with the same answer", c.scalarInt("SELECT COUNT(*) FROM file WHERE intact = 0;"), 1)
+
+    // tidying moves files and rewrites none: an extra with the only date stays
+    eq("the larger copy without a date is kept", role("bare.jpg"), "canonical")
+    let plan = Tidy.plan(c)
+    eq("the extra holding the only date is not a candidate", plan.richer, 1)
+    eq("the other extra is", plan.candidates.count, 1)
+    eq("and is known to be a look-alike, not identical", plan.candidates.first?.identical, false)
+    let r = Tidy.run(c, trash: { u in
+        let d = fakeTrash.appendingPathComponent(u.lastPathComponent); try fm.moveItem(at: u, to: d); return d })
+    eq("one file goes to the Trash", r.moved, 1)
+    check("the dated copy is still in its folder", fm.fileExists(atPath: src.appendingPathComponent("dated.jpg").path))
+}
+
 func testAreas() {
     print("\nworked-out places, by area")
     func row(_ id: Int, _ la: Double, _ lo: Double, _ t: String = "2019:07:14 12:00:00") -> Manual.Row {
@@ -2111,6 +2190,7 @@ testManual()
 testGuide()
 testSnapshot()
 testTidy()
+testKeeper()
 testAreas()
 testActRules()
 testGazetteer()

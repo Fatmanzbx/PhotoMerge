@@ -18,6 +18,8 @@ enum Clusterer {
         /// As recorded, "YYYY:MM:DD HH:MM:SS". Two copies of one photograph carry
         /// the same one; two frames of a burst do not.
         var capturedAt: String? = nil
+        /// The container shows the file was cut short: never kept over a whole copy.
+        var damaged = false
         var pixels: Int { width * height }
     }
 
@@ -77,6 +79,7 @@ enum Clusterer {
         let pixels: Int
         var thumb: [UInt8]? = nil
         var capturedAt: String? = nil
+        var damaged = false
     }
 
     /// Containers round differently, so an exact duration match is too strict.
@@ -138,6 +141,7 @@ enum Clusterer {
         for members in comps.values.sorted(by: { ($0.min() ?? 0) < ($1.min() ?? 0) }) {
             let ranked = members.sorted {
                 let a = vids[$0], b = vids[$1]
+                if a.damaged != b.damaged { return !a.damaged }
                 if a.pixels != b.pixels { return a.pixels > b.pixels }
                 if a.bytes != b.bytes { return a.bytes > b.bytes }
                 return a.id < b.id
@@ -377,9 +381,11 @@ enum Clusterer {
         // In the order of each group's first member, never the dictionary's: group
         // order becomes cluster ids, and those break ties further on (audit R2).
         for members in comps.values.sorted(by: { ($0.min() ?? 0) < ($1.min() ?? 0) }) {
-            // Best copy: more pixels, then larger file (PLAN §7.1).
+            // Best copy: a whole file before one cut short — whose missing part still
+            // counts as pixels (audit D5) — then more pixels, then the larger file.
             let ranked = members.sorted {
                 let a = items[$0], b = items[$1]
+                if a.damaged != b.damaged { return !a.damaged }
                 if a.pixels != b.pixels { return a.pixels > b.pixels }
                 if a.bytes != b.bytes { return a.bytes > b.bytes }
                 return a.id < b.id                      // deterministic tiebreak

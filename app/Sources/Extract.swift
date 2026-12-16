@@ -38,6 +38,8 @@ struct Facts {
     var contentID: String?
     /// "embedded" for a Google Motion Photo: a JPEG carrying its clip inside.
     var motion: String?
+    /// False when the container shows the file was cut short; nil when it cannot say.
+    var intact: Bool?
 }
 
 enum Extractor {
@@ -131,6 +133,7 @@ enum Extractor {
             var f = Facts(sha256: hex(SHA256.hash(data: data)), pixelHash: nil, dhash64: nil,
                           width: 0, height: 0, capturedAt: nil, utcOffset: nil,
                           lat: nil, lon: nil, make: nil, model: nil)
+            f.intact = Integrity.check(data)
             if let v = VideoExtractor.extract(url) {
                 f.duration = v.duration
                 f.frames = VideoExtractor.pack(v.frames)
@@ -149,6 +152,7 @@ enum Extractor {
                       width: 0, height: 0, capturedAt: nil, utcOffset: nil,
                       lat: nil, lon: nil, make: nil, model: nil)
 
+        f.intact = Integrity.check(data)
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
         else { return f }

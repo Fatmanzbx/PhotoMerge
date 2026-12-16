@@ -229,7 +229,8 @@ enum Ingest {
         }
         let index = Sidecar.Index()
         var r = ExtractReport(total: pending.count)
-        guard !pending.isEmpty else { return r }
+        guard !pending.isEmpty else { checkIntegrity(c, stop: stop); return r }
+        defer { checkIntegrity(c, stop: stop) }
         let lock = NSLock()
         let n = max(1, workers)
 
@@ -260,6 +261,34 @@ enum Ingest {
         }
         r.stopped = stop.isSet
         return r
+    }
+
+    /// Files read before the catalog recorded whether a file is all there (1.0.2 and
+    /// earlier) are checked once, from a few kilobytes each: 1 whole, 0 cut short,
+    /// -1 cannot say. A file that cannot be opened now is left for next time.
+    static func checkIntegrity(_ c: Catalog, stop: Stop = Stop()) {
+        var rows: [(Int, String)] = []
+        if let st = try? c.prepare("SELECT id, path FROM file WHERE state='extracted' AND intact IS NULL ORDER BY id;") {
+            while st.step() { rows.append((st.int(0), st.text(1) ?? "")) }
+            st.finalize()
+        }
+        var done: [(Int, Int)] = []
+        func flush() {
+            guard !done.isEmpty else { return }
+            try? c.transaction {
+                let st = try c.prepare("UPDATE file SET intact = ? WHERE id = ?;")
+                for (id, v) in done { st.bind(1, v).bind(2, id).done(); st.reset() }
+                st.finalize()
+            }
+            done.removeAll()
+        }
+        for (id, path) in rows {
+            if stop.isSet { break }
+            guard FileManager.default.isReadableFile(atPath: path) else { continue }
+            done.append((id, Integrity.check(path).map { $0 ? 1 : 0 } ?? -1))
+            if done.count >= 500 { flush() }
+        }
+        flush()
     }
 
     /// What a file's surroundings say about it: its Takeout sidecar, its name, and
@@ -293,7 +322,7 @@ enum Ingest {
                     thumb=?, duration=?, frames=?, ev=?,
                     utc_instant=?, utc_source=?, sidecar=?, sidecar_rule=?, sc_lat=?, sc_lon=?,
                     name_local=?, name_utc=?, name_rule=?, album=?, folder_year=?, title=?,
-                    content_id=?, motion=?, state='extracted'
+                    content_id=?, motion=?, intact=?, state='extracted'
                 WHERE id=?;
                 """)
             for (id, f, o) in rows {
@@ -315,7 +344,8 @@ enum Ingest {
                   .bind(16, u).bind(17, us).bind(18, o.sidecar).bind(19, o.sidecarRule)
                   .bind(20, o.sc?.lat).bind(21, o.sc?.lon)
                   .bind(22, nl).bind(23, nu).bind(24, nr).bind(25, o.album).bind(26, o.folderYear)
-                  .bind(27, o.sc?.title).bind(28, f.contentID).bind(29, f.motion).bind(30, id)
+                  .bind(27, o.sc?.title).bind(28, f.contentID).bind(29, f.motion)
+                  .bind(30, f.intact.map { $0 ? 1 : 0 } ?? -1).bind(31, id)
                 st.done(); st.reset()
             }
             st.finalize()

@@ -24,7 +24,7 @@ enum Pipeline {
     static func imageItems(_ c: Catalog) -> [Clusterer.Item] {
         var items: [Clusterer.Item] = []
         if let st = try? c.prepare("""
-            SELECT id, sha256, pixel_hash, dhash64, size, width, height, thumb, captured_at
+            SELECT id, sha256, pixel_hash, dhash64, size, width, height, thumb, captured_at, intact
             FROM file WHERE state='extracted' AND kind='image' ORDER BY id;
             """) {
             while st.step() {
@@ -32,7 +32,8 @@ enum Pipeline {
                                             dhash: st.isNull(3) ? nil : st.uint64(3),
                                             bytes: st.int(4), width: st.int(5), height: st.int(6),
                                             thumb: st.blob(7).map { [UInt8]($0) },
-                                            capturedAt: st.text(8)))
+                                            capturedAt: st.text(8),
+                                            damaged: !st.isNull(9) && st.int(9) == 0))
             }
             st.finalize()
         }
@@ -48,8 +49,8 @@ enum Pipeline {
         var vids: [Clusterer.Video] = []
         var unmatchable: [(id: Int, bytes: Int)] = []
         if let st = try? c.prepare("""
-            SELECT id, duration, frames, size, width, height, thumb, captured_at
-            FROM file WHERE state='extracted' AND kind='video';
+            SELECT id, duration, frames, size, width, height, thumb, captured_at, intact
+            FROM file WHERE state='extracted' AND kind='video' ORDER BY id;
             """) {
             while st.step() {
                 if st.isNull(1) { unmatchable.append((st.int(0), st.int(3))); continue }
@@ -57,7 +58,8 @@ enum Pipeline {
                     id: st.int(0), duration: st.double(1),
                     frames: VideoExtractor.unpack(st.blob(2)),
                     bytes: st.int(3), pixels: st.int(4) * st.int(5),
-                    thumb: st.blob(6).map { [UInt8]($0) }, capturedAt: st.text(7)))
+                    thumb: st.blob(6).map { [UInt8]($0) }, capturedAt: st.text(7),
+                    damaged: !st.isNull(8) && st.int(8) == 0))
             }
             st.finalize()
         }
@@ -149,9 +151,12 @@ enum Pipeline {
                 }
                 insert(g.method, wasted, g.members.enumerated().map { n, m in
                     let it = items[m]
+                    let whole = g.members.contains { items[$0].damaged } && !it.damaged
                     return (it.id, n == 0
                         ? (h.byYou && g.members.count > 1 ? "kept: you chose this copy"
+                           : whole ? "kept: \(it.width)×\(it.height), \(it.bytes / 1024) KB — the whole file; another copy is cut short"
                            : "kept: \(it.width)×\(it.height), \(it.bytes / 1024) KB — most pixels in this group")
+                        : it.damaged ? "duplicate: this file is cut short — part of it is missing"
                         : "duplicate: " + describe(g.method))
                 }, companions: comp)
             }

@@ -124,6 +124,7 @@ final class Catalog {
         // added after v1 is applied here and failures are ignored when it already
         // exists. Never rewrite or drop — the catalog is the product.
         for sql in [
+            "ALTER TABLE file ADD COLUMN intact INTEGER;",
             "ALTER TABLE file ADD COLUMN thumb BLOB;",
             "ALTER TABLE file ADD COLUMN duration REAL;",
             "ALTER TABLE file ADD COLUMN frames BLOB;",
