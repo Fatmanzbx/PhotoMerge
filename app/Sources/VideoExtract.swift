@@ -59,6 +59,14 @@ enum VideoExtractor {
         for item in asset.commonMetadata where item.commonKey == .commonKeyCreationDate {
             if let d = item.dateValue { v.utcInstant = d.timeIntervalSince1970 }
         }
+        // Clips from Android phones, action cameras and drones carry no such item: their
+        // date is in the movie header alone, which `creationDate` reads. Without this
+        // they were never dated and all went to Undated/ (audit R1). A header left at
+        // zero reads as 1904, and one never set as 1970: neither is a date.
+        if v.utcInstant == nil, let d = asset.creationDate?.dateValue,
+           d.timeIntervalSince1970 > 631_152_000 {                       // 1990
+            v.utcInstant = d.timeIntervalSince1970
+        }
         // ISO-6709 location string, e.g. "+37.7858-122.4064+010.000/"
         for item in asset.metadata where item.key as? String == "com.apple.quicktime.location.ISO6709"
                                       || item.commonKey?.rawValue == "location" {

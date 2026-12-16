@@ -2005,6 +2005,31 @@ func testSaveRules() {
     check("both names are still there", fm.fileExists(atPath: twin.path) && fm.fileExists(atPath: src.appendingPathComponent("z.jpg").path))
 }
 
+func testVideoDates() {
+    print("\nvideo dates")
+    guard let ffmpeg = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first(where: FileManager.default.isExecutableFile) else {
+        print("    (ffmpeg not installed — skipped)"); return
+    }
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-vid-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func clip(_ name: String, _ meta: [String]) -> URL {
+        let u = dir.appendingPathComponent(name)
+        let p = Process(); p.executableURL = URL(fileURLWithPath: ffmpeg)
+        p.arguments = ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24:duration=2"] + meta
+            + ["-c:v", "libx264", "-pix_fmt", "yuv420p", u.path]
+        try? p.run(); p.waitUntilExit()
+        return u
+    }
+    // as an Android phone, a GoPro or a drone writes it: the container's date and nothing else
+    let plain = VideoExtractor.extract(clip("android.mp4", ["-metadata", "creation_time=2020-05-05T10:00:00Z"]))
+    eq("a clip with only a container date is dated by it (audit R1)",
+       plain?.utcInstant, Resolver.epoch("2020:05:05 10:00:00", "+00:00"))
+    eq("that is an instant, not a wall clock", plain?.capturedAt, nil)
+    let none = VideoExtractor.extract(clip("bare.mp4", []))
+    eq("a clip with no date at all has none", none?.utcInstant, nil)
+}
+
 func testAreas() {
     print("\nworked-out places, by area")
     func row(_ id: Int, _ la: Double, _ lo: Double, _ t: String = "2019:07:14 12:00:00") -> Manual.Row {
@@ -2303,9 +2328,13 @@ if args.count > 4, args[1] == "known" {
     let findings = Audit.zones(res.resolved).map { ["cluster": $0.clusterID, "offset": $0.offset,
                                                      "expected": $0.expected, "kind": $0.kind.rawValue] as [String: Any] }
     try JSONSerialization.data(withJSONObject: findings).write(to: URL(fileURLWithPath: args[3] + ".audit.json"))
-    let act = try Act.run(c, root: args[4], workers: Ingest.workers)
+    // a fifth argument `move` builds the library out of the originals instead — only
+    // ever on a copy of the drawn library
+    let mode = args.count > 5 && args[5] == "move" ? Act.Mode(move: true, removal: .delete, lookAlikes: true) : .copy
+    let act = try Act.run(c, root: args[4], mode: mode, workers: Ingest.workers)
     print("scanned \(sr.seen), read \(er.done) (\(er.failed) failed) → \(rep.assets) assets, \(rep.livePhotos) live, \(rep.duplicates) duplicates")
-    print("wrote \(act.written), failed \(act.failed)")
+    print("wrote \(act.written), failed \(act.failed)" + (mode.move ? ", renamed \(act.moved), extras removed \(act.extras.moved), originals removed \(act.released), not removed \(act.notReleased)" : ""))
+    for w in act.extras.reasons { print("  extra left: " + w) }
     for (f, why) in act.failures { print("  FAILED \((f as NSString).lastPathComponent): \(why)") }
     exit(0)
 }
@@ -2423,6 +2452,7 @@ testGuide()
 testSnapshot()
 testTidy()
 testKeeper()
+testVideoDates()
 testMove()
 testSaveRules()
 testAreas()

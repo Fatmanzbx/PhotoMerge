@@ -222,6 +222,14 @@ enum Ingest {
     /// if it changes on disk.
     static func extract(_ c: Catalog, workers: Int, batch: Int = 200, stop: Stop = Stop(),
                         progress: @escaping (Int, Int) -> Void = { _, _ in }) -> ExtractReport {
+        // Once per catalog: clips read by 1.0.2 or earlier that came out with no date are
+        // read again, now that the movie header's date is understood (audit R1).
+        if c.setting("reread_video_dates") == nil {
+            try? c.transaction {
+                try c.run("UPDATE file SET state='scanned' WHERE kind='video' AND state='extracted' AND utc_instant IS NULL AND captured_at IS NULL;")
+            }
+            c.setSetting("reread_video_dates", "1")
+        }
         var pending: [(id: Int, path: String, rel: String, isImage: Bool)] = []
         if let st = try? c.prepare("SELECT id, path, rel_path, kind FROM file WHERE state='scanned' ORDER BY id;") {
             while st.step() { pending.append((st.int(0), st.text(1) ?? "", st.text(2) ?? "", st.text(3) == "image")) }
