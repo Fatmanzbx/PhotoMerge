@@ -13,8 +13,8 @@ struct WriteView: View {
         // After a complete move there is nothing left to analyse, but there is a library:
         // Undo and Show in Finder must still be reachable (review 3, 10).
         if engine.stats.assets == 0 && engine.writtenCount == 0 && engine.actReport == nil {
-            EmptyState(icon: "square.and.arrow.down.on.square", title: "Nothing to write yet",
-                       message: "Analyse a folder first. The merged copy is built from what the analysis found.")
+            EmptyState(icon: "square.and.arrow.down.on.square", title: L("Nothing to write yet"),
+                       message: L("Analyse a folder first. The merged copy is built from what the analysis found."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: D.Space.l) {
@@ -35,9 +35,9 @@ struct WriteView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: D.Space.xs) {
-            Text("A merged copy of your library")
+            Text(L("A merged copy of your library"))
                 .font(.system(size: 28, weight: .semibold))
-            Text("One file per photograph — the best copy, with every duplicate left out — named by when it was taken, with the dates, timezones and places worked out here written into it. It is a new folder, and every file in it is read back and checked against its original before it counts as written. Below, you choose what happens to the originals.")
+            Text(L("One file per photograph — the best copy, with every duplicate left out — named by when it was taken, with the dates, timezones and places worked out here written into it. It is a new folder, and every file in it is read back and checked against its original before it counts as written. Below, you choose what happens to the originals."))
                 .font(.system(size: 18)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -68,32 +68,32 @@ struct WriteView: View {
         }
         let x = engine.moveExtras
         return VStack(alignment: .leading, spacing: D.Space.s) {
-            SectionLabel(text: "Your originals")
+            SectionLabel(text: L("Your originals"))
             Card {
                 VStack(alignment: .leading, spacing: D.Space.m) {
-                    row(!m.move, "Keep them — make a copy",
-                        "Nothing in your folders changes. Needs free space for the whole clean library.") { set(false, .trash) }
-                    row(m.move && m.removal == .delete, "Move — remove each original once its copy is checked",
-                        "Uses the least space: the space in use stays about level, and ends lower by the extra copies. Removed originals do not go to the Trash and cannot be brought back.") { set(true, .delete) }
-                    row(m.move && m.removal == .trash, "Move — send originals to the Trash",
-                        "You can put them back. The Trash keeps their space until you empty it, so this needs about as much free space as a copy.") { set(true, .trash) }
+                    row(!m.move, L("Keep them — make a copy"),
+                        L("Nothing in your folders changes. Needs free space for the whole clean library.")) { set(false, .trash) }
+                    row(m.move && m.removal == .delete, L("Move — remove each original once its copy is checked"),
+                        L("Uses the least space: the space in use stays about level, and ends lower by the extra copies. Removed originals do not go to the Trash and cannot be brought back.")) { set(true, .delete) }
+                    row(m.move && m.removal == .trash, L("Move — send originals to the Trash"),
+                        L("You can put them back. The Trash keeps their space until you empty it, so this needs about as much free space as a copy.")) { set(true, .trash) }
                     if m.move {
                         Divider()
                         VStack(alignment: .leading, spacing: 6) {
-                            line("doc.on.doc", "\(x.identical) identical extra cop\(x.identical == 1 ? "y is" : "ies are") removed first (\(byteString(x.bytes)))", show: x.identical > 0)
+                            line("doc.on.doc", L("\(x.identical) identical extra cop\(x.identical == 1 ? "y is" : "ies are") removed first (\(byteString(x.bytes)))"), show: x.identical > 0)
                             if x.lookAlikes > 0 {
                                 Toggle(isOn: Binding(get: { engine.actMode.lookAlikes },
                                                      set: { var n = engine.actMode; n.lookAlikes = $0; engine.actMode = n; engine.refreshActSummary() })) {
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text("Also remove \(x.lookAlikes) extra cop\(x.lookAlikes == 1 ? "y that only looks" : "ies that only look") the same (\(byteString(x.lookAlikeBytes)))")
-                                        Text("Resized or re-compressed versions of a photo whose best copy is kept. Left off, they are moved — not removed — to a folder beside the library, “… look-alikes to check”, each named after the photo it resembles.")
+                                        Text(L("Also remove \(x.lookAlikes) extra cop\(x.lookAlikes == 1 ? "y that only looks" : "ies that only look") the same (\(byteString(x.lookAlikeBytes)))"))
+                                        Text(L("Resized or re-compressed versions of a photo whose best copy is kept. Left off, they are moved — not removed — to a folder beside the library, “… look-alikes to check”, each named after the photo it resembles."))
                                             .font(.system(size: 15)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
                                 .toggleStyle(.switch)
                             }
-                            line("photo.on.rectangle", "\(x.inPhotos) extra cop\(x.inPhotos == 1 ? "y" : "ies") inside a Photos library stay there — nothing is ever taken out of one", show: x.inPhotos > 0)
-                            line("arrow.triangle.2.circlepath", "A move that is stopped can be continued: every step is recorded before it is taken.", show: true)
+                            line("photo.on.rectangle", L("\(x.inPhotos) extra cop\(x.inPhotos == 1 ? "y" : "ies") inside a Photos library stay there — nothing is ever taken out of one"), show: x.inPhotos > 0)
+                            line("arrow.triangle.2.circlepath", L("A move that is stopped can be continued: every step is recorded before it is taken."), show: true)
                         }
                     }
                 }
@@ -107,7 +107,7 @@ struct WriteView: View {
             HStack(spacing: D.Space.m) {
                 Image(systemName: "folder.badge.plus").font(.system(size: 22)).foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(engine.outputRoot.map { ($0 as NSString).lastPathComponent } ?? "No destination chosen")
+                    Text(engine.outputRoot.map { ($0 as NSString).lastPathComponent } ?? L("No destination chosen"))
                         .font(.system(size: 22, weight: .medium))
                     if let r = engine.outputRoot {
                         Text(r).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
@@ -116,17 +116,17 @@ struct WriteView: View {
                         Text(e).font(.system(size: 15)).foregroundStyle(D.attention)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if engine.outputRoot != nil, engine.actSpace.need > 0 {
-                        Text("Needs about \(byteString(engine.actSpace.need)) free here; \(byteString(engine.actSpace.free)) is free.")
+                        Text(L("Needs about \(byteString(engine.actSpace.need)) free here; \(byteString(engine.actSpace.free)) is free."))
                             .font(.system(size: 15)).foregroundStyle(.secondary)
                     }
                     if let other = engine.actOtherLibrary, !engine.actReplacing {
-                        Text("This catalog already keeps track of a clean library in \((other as NSString).lastPathComponent). Starting another here stops tracking that one: its files stay, but it can no longer be continued or removed from here.")
+                        Text(L("This catalog already keeps track of a clean library in \((other as NSString).lastPathComponent). Starting another here stops tracking that one: its files stay, but it can no longer be continued or removed from here."))
                             .font(.system(size: 15)).foregroundStyle(D.attention).fixedSize(horizontal: false, vertical: true)
-                        Button("Start a new library here") { engine.replaceLibrary() }
+                        Button(L("Start a new library here")) { engine.replaceLibrary() }
                     }
                 }
                 Spacer()
-                Button(engine.outputRoot == nil ? "Choose…" : "Change…") { engine.chooseDestination() }
+                Button(engine.outputRoot == nil ? L("Choose…") : L("Change…")) { engine.chooseDestination() }
                     .disabled(engine.progress.running)
             }
         }
@@ -134,38 +134,38 @@ struct WriteView: View {
 
     private func summary(_ s: Act.Summary) -> some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
-            SectionLabel(text: "What will be written")
+            SectionLabel(text: L("What will be written"))
             Card {
                 VStack(alignment: .leading, spacing: D.Space.m) {
                     HStack(spacing: 22) {
                         Metric(value: "\(s.photographs)", label: "photographs")
-                        Metric(value: "\(s.clips)", label: "live clips")
-                        Metric(value: "\(engine.stats.duplicates)", label: "duplicates left out",
+                        Metric(value: "\(s.clips)", label: L("live clips"))
+                        Metric(value: "\(engine.stats.duplicates)", label: L("duplicates left out"),
                                tint: engine.stats.duplicates > 0 ? D.keep : nil)
-                        Metric(value: byteString(s.bytes), label: "to write")
+                        Metric(value: byteString(s.bytes), label: L("to write"))
                         if engine.writtenCount > 0 {
-                            Metric(value: "\(engine.writtenCount)", label: "already written", tint: D.keep,
+                            Metric(value: "\(engine.writtenCount)", label: L("already written"), tint: D.keep,
                                    fraction: s.files > 0 ? Double(engine.writtenCount) / Double(s.files) : nil)
                         }
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
-                        line("calendar", "\(s.datesFilled) photographs gain a capture date they had only outside the file",
+                        line("calendar", L("\(s.datesFilled) photographs gain a capture date they had only outside the file"),
                              show: s.datesFilled > 0)
-                        line("location", "\(s.placesRead) gain a place from their Takeout sidecar", show: s.placesRead > 0)
-                        line("location.fill.viewfinder", "\(s.placesWorkedOut) gain a place estimated from other photographs",
+                        line("location", L("\(s.placesRead) gain a place from their Takeout sidecar"), show: s.placesRead > 0)
+                        line("location.fill.viewfinder", L("\(s.placesWorkedOut) gain a place estimated from other photographs"),
                              show: s.placesWorkedOut > 0, inferred: true)
-                        line("globe", "\(s.zonesWorkedOut) gain a time zone estimated from other photographs",
+                        line("globe", L("\(s.zonesWorkedOut) gain a time zone estimated from other photographs"),
                              show: s.zonesWorkedOut > 0, inferred: true)
-                        line("questionmark.folder", "\(s.undated) go to Undated/ under their own names — no date to go by",
+                        line("questionmark.folder", L("\(s.undated) go to Undated/ under their own names — no date to go by"),
                              show: s.undated > 0)
-                        line("clock.badge.questionmark", "\(s.inUTC) are named in UTC (…Z) — their instant is exact, their zone unknown",
+                        line("clock.badge.questionmark", L("\(s.inUTC) are named in UTC (…Z) — their instant is exact, their zone unknown"),
                              show: s.inUTC > 0)
-                        line("checkmark.seal", "every date field is written, so no reader finds a stale one", show: true)
+                        line("checkmark.seal", L("every date field is written, so no reader finds a stale one"), show: true)
                     }
                     if !s.sample.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("First files, as they will be named").font(.system(size: 15).weight(.medium)).foregroundStyle(.secondary)
+                            Text(L("First files, as they will be named")).font(.system(size: 15).weight(.medium)).foregroundStyle(.secondary)
                             ForEach(s.sample, id: \.self) {
                                 Text($0).font(.system(size: 20, design: .monospaced)).foregroundStyle(.secondary)
                             }
@@ -189,14 +189,14 @@ struct WriteView: View {
 
     private var options: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
-            SectionLabel(text: "What to write")
+            SectionLabel(text: L("What to write"))
             Card {
                 VStack(alignment: .leading, spacing: D.Space.s) {
                     Toggle(isOn: Binding(get: { engine.actOptions.writePlaces },
                                          set: { var o = engine.actOptions; o.writePlaces = $0; engine.setActOptions(o) })) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Write places estimated from other photographs")
-                            Text("Places read from a file or its sidecar are always written. A file's own GPS is never replaced.")
+                            Text(L("Write places estimated from other photographs"))
+                            Text(L("Places read from a file or its sidecar are always written. A file's own GPS is never replaced."))
                                 .font(.system(size: 15)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)   // switches line up at the right
@@ -204,8 +204,8 @@ struct WriteView: View {
                     Toggle(isOn: Binding(get: { engine.actOptions.writeInferredZones },
                                          set: { var o = engine.actOptions; o.writeInferredZones = $0; engine.setActOptions(o) })) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Write time zones estimated from other photographs")
-                            Text("Timezones read from the file, derived exactly, or chosen by you are always written.")
+                            Text(L("Write time zones estimated from other photographs"))
+                            Text(L("Timezones read from the file, derived exactly, or chosen by you are always written."))
                                 .font(.system(size: 15)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)   // switches line up at the right
@@ -225,38 +225,38 @@ struct WriteView: View {
     private var actions: some View {
         HStack(spacing: D.Space.m) {
             if allDone {
-                Label("Everything is in the library", systemImage: "checkmark.circle.fill")
+                Label(L("Everything is in the library"), systemImage: "checkmark.circle.fill")
                     .font(.system(size: 18, weight: .medium)).foregroundStyle(D.keep)
             } else {
             Button {
                 if engine.actMode.move { confirmMove = true } else { engine.startWrite() }
             } label: {
-                Label(engine.actMode.move ? (engine.writtenCount > 0 ? "Continue moving…" : "Move into the clean library…")
-                                          : (engine.writtenCount > 0 ? "Continue writing" : "Write merged copy"),
+                Label(engine.actMode.move ? (engine.writtenCount > 0 ? L("Continue moving…") : L("Move into the clean library…"))
+                                          : (engine.writtenCount > 0 ? L("Continue writing") : L("Write merged copy")),
                       systemImage: "square.and.arrow.down")
             }
             .buttonStyle(.bigProminent).controlSize(.extraLarge)
             .disabled(engine.outputRoot == nil || engine.actError != nil || engine.progress.running
                       || (engine.actOtherLibrary != nil && !engine.actReplacing))
             .confirmationDialog(moveQuestion, isPresented: $confirmMove, titleVisibility: .visible) {
-                Button(engine.actMode.removal == .delete ? "Move and remove originals" : "Move, originals to the Trash",
+                Button(engine.actMode.removal == .delete ? L("Move and remove originals") : L("Move, originals to the Trash"),
                        role: .destructive) { engine.startWrite() }
-                Button("Cancel", role: .cancel) {}
+                Button(L("Cancel"), role: .cancel) {}
             } message: { Text(moveDetail) }
             }
 
             if let r = engine.outputRoot, engine.writtenCount > 0 {
-                Button("Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: r)) }
+                Button(L("Show in Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: r)) }
                 Spacer()
                 if confirmUndo {
-                    Text("Remove the \(engine.writtenCount) written files?").font(.system(size: 18))
-                    Button("Remove", role: .destructive) { confirmUndo = false; engine.undoWrite() }
-                    Button("Keep") { confirmUndo = false }
+                    Text(L("Remove the \(engine.writtenCount) written files?")).font(.system(size: 18))
+                    Button(L("Remove"), role: .destructive) { confirmUndo = false; engine.undoWrite() }
+                    Button(L("Keep")) { confirmUndo = false }
                 } else {
-                    Button("Undo…") { confirmUndo = true }
+                    Button(L("Undo…")) { confirmUndo = true }
                         .help(engine.writtenCount > 0 && engine.stats.assets == 0
-                              ? "Photos moved in unchanged go back where they came from. A rewritten copy is removed only while its original is back in place — put originals back from the Trash first."
-                              : "Removes the files this wrote — only those still exactly as written. Your originals are not involved.")
+                              ? L("Photos moved in unchanged go back where they came from. A rewritten copy is removed only while its original is back in place — put originals back from the Trash first.")
+                              : L("Removes the files this wrote — only those still exactly as written. Your originals are not involved."))
                         .disabled(engine.progress.running)
                 }
             }
@@ -264,24 +264,24 @@ struct WriteView: View {
     }
 
     private var moveQuestion: String {
-        "Move your photos into \(engine.outputRoot.map { ($0 as NSString).lastPathComponent } ?? "the clean library")?"
+        L("Move your photos into \(engine.outputRoot.map { ($0 as NSString).lastPathComponent } ?? "the clean library")?")
     }
 
     private var moveDetail: String {
         let m = engine.actMode, x = engine.moveExtras
         let extras = x.identical + (m.lookAlikes ? x.lookAlikes : 0)
         var t = m.removal == .delete
-            ? "Each original is removed for good once its clean copy has been written and checked. This cannot be undone."
-            : "Each original goes to the Trash once its clean copy has been written and checked. You can put them back until the Trash is emptied."
-        if extras > 0 { t += " \(extras) extra cop\(extras == 1 ? "y goes" : "ies go") first." }
-        if !m.lookAlikes, x.lookAlikes > 0 { t += " \(x.lookAlikes) look-alike\(x.lookAlikes == 1 ? " is" : "s are") moved to a folder beside the library for you to check." }
-        t += " Sidecar and other files that are not photos are left in place."
+            ? L("Each original is removed for good once its clean copy has been written and checked. This cannot be undone.")
+            : L("Each original goes to the Trash once its clean copy has been written and checked. You can put them back until the Trash is emptied.")
+        if extras > 0 { t += L(" \(extras) extra cop\(extras == 1 ? "y goes" : "ies go") first.") }
+        if !m.lookAlikes, x.lookAlikes > 0 { t += L(" \(x.lookAlikes) look-alike\(x.lookAlikes == 1 ? " is" : "s are") moved to a folder beside the library for you to check.") }
+        t += L(" Sidecar and other files that are not photos are left in place.")
         return t
     }
 
     private func failures(_ r: Act.Report) -> some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
-            SectionLabel(text: "Not written — \(r.failed)")
+            SectionLabel(text: L("Not written — \(r.failed)"))
             Card {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(r.failures.prefix(20).enumerated()), id: \.offset) { _, f in
@@ -290,7 +290,7 @@ struct WriteView: View {
                             Text(f.1).font(.system(size: 20)).foregroundStyle(.secondary)
                         }
                     }
-                    Text("Nothing half-written was left behind. Continuing tries these again.")
+                    Text(L("Nothing half-written was left behind. Continuing tries these again."))
                         .font(.system(size: 15)).foregroundStyle(.tertiary)
                 }
             }

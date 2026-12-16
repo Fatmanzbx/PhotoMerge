@@ -124,7 +124,8 @@ struct SourcePill: View {
     let text: String
     let inferred: Bool
     var body: some View {
-        Text(text)
+        // the catalog's own words ("exif · tag"), shown in the language chosen
+        Text(text.components(separatedBy: " · ").map(Ldyn).joined(separator: " · "))
             .font(.system(size: 16, weight: .medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 2)

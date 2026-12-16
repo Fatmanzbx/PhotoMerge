@@ -80,8 +80,8 @@ enum Audit {
                 for (bad, good) in blame {
                     out.append(Finding(kind: .samePlaceTwoZones, clusterID: bad.clusterID, other: good.clusterID,
                                        offset: bad.utcOffset!, expected: good.utcOffset!,
-                                       note: gap == 3600 ? "one hour apart — a daylight-saving change, or a clock not updated"
-                                                         : "\(Int((bad.instant! - good.instant!).magnitude / 60)) minutes and \(Int(Resolver.haversineKM(a.lat!, a.lon!, b.lat!, b.lon!))) km apart"))
+                                       note: gap == 3600 ? L("one hour apart — a daylight-saving change, or a clock not updated")
+                                                         : L("\(Int((bad.instant! - good.instant!).magnitude / 60)) minutes and \(Int(Resolver.haversineKM(a.lat!, a.lon!, b.lat!, b.lon!))) km apart")))
                 }
             }
         }
@@ -91,7 +91,7 @@ enum Audit {
             guard let c = civilOffset(r), c != r.utcOffset else { continue }
             out.append(Finding(kind: .placeClock, clusterID: r.clusterID, other: nil,
                                offset: r.utcOffset!, expected: c,
-                               note: "clocks near \(Gazetteer.describe(r.lat!, r.lon!) ?? "there") showed \(c) at that moment"))
+                               note: L("clocks near \(Gazetteer.describe(r.lat!, r.lon!) ?? "there") showed \(c) at that moment")))
         }
 
         // 3. the place's own record, where no town is near to say, from photographs that carry their offset
@@ -116,7 +116,7 @@ enum Audit {
             guard tally.count == 1, let (off, n) = tally.first, n >= 3, off != r.utcOffset else { continue }
             out.append(Finding(kind: .placeDisagrees, clusterID: r.clusterID, other: nil,
                                offset: r.utcOffset!, expected: off,
-                               note: "\(n) photographs taken within \(Int(nearKM)) km that month all record \(off)"))
+                               note: L("\(n) photographs taken within \(Int(nearKM)) km that month all record \(off)")))
         }
         // one finding per photograph, the more specific first
         var seen = Set<Int>()

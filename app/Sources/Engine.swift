@@ -212,18 +212,18 @@ final class Engine: ObservableObject {
 
     private nonisolated func scan(_ c: Catalog, _ stop: Ingest.Stop) async {
         let r = Ingest.scan(c, stop: stop) { n in
-            Task { @MainActor in self.progress.done = n; self.progress.detail = "\(n) files" }
+            Task { @MainActor in self.progress.done = n; self.progress.detail = L("\(n) files") }
         }
         await MainActor.run {
             self.progress.done = r.seen; self.progress.total = r.seen
             if !r.unavailable.isEmpty {
-                self.notice = "Skipped \(r.unavailable.count) source\(r.unavailable.count == 1 ? "" : "s") that could not be found — an unplugged drive? Nothing from \(r.unavailable.count == 1 ? "it" : "them") was forgotten."
+                self.notice = L("Skipped \(r.unavailable.count) source\(r.unavailable.count == 1 ? "" : "s") that could not be found — an unplugged drive? Nothing from \(r.unavailable.count == 1 ? "it" : "them") was forgotten.")
             }
             if !r.denied.isEmpty {
-                self.notice = "macOS did not let PhotoMerge read \((r.denied[0] as NSString).lastPathComponent). Allow it under System Settings → Privacy & Security → Files and Folders, then read again."
+                self.notice = L("macOS did not let PhotoMerge read \((r.denied[0] as NSString).lastPathComponent). Allow it under System Settings → Privacy & Security → Files and Folders, then read again.")
             } else if !r.unreadable.isEmpty {
                 let n = r.unreadable.count
-                self.notice = "\(n) folder\(n == 1 ? "" : "s") could not be opened (\((r.unreadable[0] as NSString).lastPathComponent)\(n == 1 ? "" : " and others")). What was known of the photos inside is kept; nothing is removed."
+                self.notice = L("\(n) folder\(n == 1 ? "" : "s") could not be opened (\((r.unreadable[0] as NSString).lastPathComponent)\(n == 1 ? "" : " and others")). What was known of the photos inside is kept; nothing is removed.")
             }
         }
     }
@@ -273,7 +273,7 @@ final class Engine: ObservableObject {
         let radius = await MainActor.run { self.radius }
         Pipeline.setRadius(c, radius)
         do { _ = try Pipeline.cluster(c, radius: radius) }
-        catch { await MainActor.run { self.notice = "Grouping failed: \(error). The catalog may be full or locked; nothing was lost." } }
+        catch { await MainActor.run { self.notice = L("Grouping failed: \(error). The catalog may be full or locked; nothing was lost.") } }
     }
 
     /// Stage 4 — time, place and zone (PLAN §7.2, §7.3), honouring your choices.
@@ -281,7 +281,7 @@ final class Engine: ObservableObject {
         await MainActor.run { self.progress.stage = "resolving"; self.progress.done = 0; self.progress.total = 0 }
         let res: Pipeline.Resolution
         do { res = try Pipeline.resolve(c) }
-        catch { await MainActor.run { self.notice = "Working out dates and places failed: \(error). Nothing was lost." }; return }
+        catch { await MainActor.run { self.notice = L("Working out dates and places failed: \(error). Nothing was lost.") }; return }
         // Whatever is still unzoned becomes a ballot for the person to settle.
         let bs = Resolver.ballots(res.inputs, res.resolved)
         await MainActor.run { self.ballots = bs }
@@ -352,7 +352,7 @@ final class Engine: ObservableObject {
     /// Still nothing written outside the catalog.
     func choose(day: Int, offset: String?) {
         guard let c = catalog, !progress.running else { return }
-        snapshotForUndo(offset == nil ? "Take back a timezone" : "Choose a timezone")
+        snapshotForUndo(offset == nil ? L("Take back a timezone") : L("Choose a timezone"))
         try? c.transaction {
             if let offset {
                 let st = try c.prepare("INSERT OR REPLACE INTO zone_pick(day, utc_offset, chosen_at) VALUES(?,?,?);")
@@ -473,7 +473,7 @@ final class Engine: ObservableObject {
     /// Keep `file` for this group — or, with nil, go back to the app's own choice.
     func keep(_ file: Int?, in group: Group) {
         guard let c = catalog, !progress.running else { return }
-        snapshotForUndo("Choose the copy to keep")
+        snapshotForUndo(L("Choose the copy to keep"))
         Pipeline.keep(c, file, siblings: group.files.map(\.id))
         regroup()
     }
@@ -482,7 +482,7 @@ final class Engine: ObservableObject {
     func decide(_ pair: ReviewPair, same: Bool?) {
         debugLog("decide \(pair.id) same=\(String(describing: same)) running=\(progress.running)")
         guard let c = catalog, !progress.running else { return }
-        snapshotForUndo(same == nil ? "Undo a verdict" : same! ? "Treat as one photo" : "Keep as separate photos")
+        snapshotForUndo(same == nil ? L("Undo a verdict") : same! ? L("Treat as one photo") : L("Keep as separate photos"))
         Pipeline.decide(c, pair.a.id, pair.b.id, same: same)
         regroup()
     }
@@ -553,14 +553,14 @@ final class Engine: ObservableObject {
 
     func applyRadius(_ r: Int) {
         guard r != radius else { return }
-        snapshotForUndo("Change matching")
+        snapshotForUndo(L("Change matching"))
         radius = r
         regroup()
     }
 
     func applyPlaces() {
         guard let c = catalog, draftParams != params else { return }
-        snapshotForUndo("Change place settings")
+        snapshotForUndo(L("Change place settings"))
         Pipeline.setParams(c, draftParams)
         params = draftParams
         reresolve()
@@ -662,8 +662,8 @@ final class Engine: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false
         panel.canCreateDirectories = true; panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose an empty folder for the merged copy. It must not be inside a folder you are analysing."
+        panel.prompt = L("Choose")
+        panel.message = L("Choose an empty folder for the merged copy. It must not be inside a folder you are analysing.")
         guard panel.runModal() == .OK, let url = panel.url, let c = catalog else { return }
         outputRoot = Act.canonicalRoot(url.path)
         c.setSetting("output_root", outputRoot!)
@@ -712,22 +712,22 @@ final class Engine: ObservableObject {
                 if let r = report, mode.move {
                     let n = r.written + r.moved
                     let gone = r.extras.moved + r.released
-                    var t = "Moved \(n) photo\(n == 1 ? "" : "s") into \((root as NSString).lastPathComponent)"
+                    var t = L("Moved \(n) photo\(n == 1 ? "" : "s") into \((root as NSString).lastPathComponent)")
                     if gone > 0 {
-                        t += mode.removal == .trash ? "; \(gone) original\(gone == 1 ? "" : "s") and extra copies are in the Trash"
-                                                    : "; removed \(gone) original\(gone == 1 ? "" : "s") and extra copies (\(byteString(r.extras.bytes + r.releasedBytes)))"
+                        t += mode.removal == .trash ? L("; \(gone) original\(gone == 1 ? "" : "s") and extra copies are in the Trash")
+                                                    : L("; removed \(gone) original\(gone == 1 ? "" : "s") and extra copies (\(byteString(r.extras.bytes + r.releasedBytes)))")
                     }
-                    if r.parked > 0 { t += "; \(r.parked) look-alike\(r.parked == 1 ? "" : "s") moved to “\(((r.parkFolder ?? "") as NSString).lastPathComponent)” for you to check" }
-                    if r.extras.left > 0 { t += "; \(r.extras.left) look-alike\(r.extras.left == 1 ? "" : "s") left where they are" }
-                    if r.leftInPhotos > 0 { t += "; \(r.leftInPhotos) copied from your Photos library, which is never changed" }
-                    if r.failed > 0 { t += " — \(r.failed) could not be written and stay where they were" }
-                    if r.notReleased > 0 { t += "; \(r.notReleased) original\(r.notReleased == 1 ? "" : "s") could not be removed" }
-                    self.notice = t + "."
+                    if r.parked > 0 { t += L("; \(r.parked) look-alike\(r.parked == 1 ? "" : "s") moved to “\(((r.parkFolder ?? "") as NSString).lastPathComponent)” for you to check") }
+                    if r.extras.left > 0 { t += L("; \(r.extras.left) look-alike\(r.extras.left == 1 ? "" : "s") left where they are") }
+                    if r.leftInPhotos > 0 { t += L("; \(r.leftInPhotos) copied from your Photos library, which is never changed") }
+                    if r.failed > 0 { t += L(" — \(r.failed) could not be written and stay where they were") }
+                    if r.notReleased > 0 { t += L("; \(r.notReleased) original\(r.notReleased == 1 ? "" : "s") could not be removed") }
+                    self.notice = t + L(".")
                 } else if let r = report {
-                    self.notice = "Wrote \(r.written) verified file\(r.written == 1 ? "" : "s") to \((root as NSString).lastPathComponent)"
-                        + (r.failed > 0 ? " — \(r.failed) could not be written" : "")
-                        + (r.heldBack > 0 ? "; \(r.heldBack) earlier cop\(r.heldBack == 1 ? "y is" : "ies are") kept until the replacement can be written" : "")
-                        + ". Your originals were not touched."
+                    self.notice = L("Wrote \(r.written) verified file\(r.written == 1 ? "" : "s") to \((root as NSString).lastPathComponent)")
+                        + (r.failed > 0 ? L(" — \(r.failed) could not be written") : "")
+                        + (r.heldBack > 0 ? L("; \(r.heldBack) earlier cop\(r.heldBack == 1 ? "y is" : "ies are") kept until the replacement can be written") : "")
+                        + L(". Your originals were not touched.")
                 }
                 self.refreshActSummary()
                 // the folders have changed under the catalog: read them again
@@ -749,12 +749,12 @@ final class Engine: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
-                self.notice = "Removed \(u.removed) written file\(u.removed == 1 ? "" : "s")"
-                    + (u.keptChanged > 0 ? "; kept \(u.keptChanged) you have changed since" : "")
-                    + (u.movedBack > 0 ? "; moved \(u.movedBack) back where \(u.movedBack == 1 ? "it" : "they") came from" : "")
-                    + (u.onlyCopies > 0 ? "; kept \(u.onlyCopies) whose originals are gone — put them back from the Trash, then Undo again" : "")
-                    + (u.unparked > 0 ? "; \(u.unparked) look-alike\(u.unparked == 1 ? "" : "s") put back" : "")
-                    + (u.stillParked > 0 ? "; \(u.stillParked) look-alike\(u.stillParked == 1 ? " stays" : "s stay") in the folder beside the library" : "") + "."
+                self.notice = L("Removed \(u.removed) written file\(u.removed == 1 ? "" : "s")")
+                    + (u.keptChanged > 0 ? L("; kept \(u.keptChanged) you have changed since") : "")
+                    + (u.movedBack > 0 ? L("; moved \(u.movedBack) back where \(u.movedBack == 1 ? "it" : "they") came from") : "")
+                    + (u.onlyCopies > 0 ? L("; kept \(u.onlyCopies) whose originals are gone — put them back from the Trash, then Undo again") : "")
+                    + (u.unparked > 0 ? L("; \(u.unparked) look-alike\(u.unparked == 1 ? "" : "s") put back") : "")
+                    + (u.stillParked > 0 ? L("; \(u.stillParked) look-alike\(u.stillParked == 1 ? " stays" : "s stay") in the folder beside the library") : "") + L(".")
                 self.actReport = nil
                 self.refreshActSummary()
                 if u.movedBack + u.unparked > 0 { self.analyse(keepNotice: true) }
@@ -773,7 +773,7 @@ final class Engine: ObservableObject {
     func snapshotForUndo(_ name: String) {
         guard let c = catalog else { return }
         guard let before = try? Snapshot.take(c) else {
-            notice = "Could not record the state before “\(name)”, so ⌘Z will not undo it. The catalog may be locked or full."
+            notice = L("Could not record the state before “\(name)”, so ⌘Z will not undo it. The catalog may be locked or full.")
             return
         }
         undoManager.registerUndo(withTarget: self) { eng in eng.restore(before, name: name) }
@@ -791,7 +791,7 @@ final class Engine: ObservableObject {
         params = Pipeline.params(c); radius = Pipeline.radius(c)
         loadAcks(); loadRules(); refreshSources(); loadAct()
         undoTick += 1
-        notice = "Undid: \(name)"
+        notice = L("Undid: \(name)")
         // wait for a run in progress, then rebuild what the decisions produce
         if task == nil { regroup() } else {
             Task { @MainActor in
@@ -832,12 +832,12 @@ final class Engine: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
-                self.notice = (stop.isSet ? "Stopped. " : "")
-                    + "Moved \(r.moved) extra cop\(r.moved == 1 ? "y" : "ies") (\(byteString(r.bytes))) to the Trash"
-                    + (r.skipped > 0 ? "; left \(r.skipped) that had changed" : "") + ". ⌘Z puts them back."
+                self.notice = (stop.isSet ? L("Stopped. ") : "")
+                    + L("Moved \(r.moved) extra cop\(r.moved == 1 ? "y" : "ies") (\(byteString(r.bytes))) to the Trash")
+                    + (r.skipped > 0 ? L("; left \(r.skipped) that had changed") : "") + L(". ⌘Z puts them back.")
                 if r.moved > 0 {
                     self.undoManager.registerUndo(withTarget: self) { eng in eng.putBack() }
-                    self.undoManager.setActionName("Move duplicates to the Trash")
+                    self.undoManager.setActionName(L("Move duplicates to the Trash"))
                     self.undoTick += 1
                 }
                 self.loadTidy()
@@ -857,9 +857,9 @@ final class Engine: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
-                self.notice = "Put back \(r.restored) cop\(r.restored == 1 ? "y" : "ies")"
-                    + (r.occupied > 0 ? "; \(r.occupied) could not go back because a file now has that name" : "")
-                    + (r.missing > 0 ? "; \(r.missing) were no longer in the Trash" : "") + "."
+                self.notice = L("Put back \(r.restored) cop\(r.restored == 1 ? "y" : "ies")")
+                    + (r.occupied > 0 ? L("; \(r.occupied) could not go back because a file now has that name") : "")
+                    + (r.missing > 0 ? L("; \(r.missing) were no longer in the Trash") : "") + L(".")
                 self.loadTidy()
                 self.analyse(keepNotice: true)
             }
@@ -917,7 +917,7 @@ final class Engine: ObservableObject {
 
     func acknowledge(_ card: Guide.Card) {
         guard let c = catalog else { return }
-        snapshotForUndo("Mark “\(card.title)” as done")
+        snapshotForUndo(L("Mark “\(card.title)” as done"))
         c.setSetting("ack." + card.kind.rawValue, card.signature)
         acks[card.kind.rawValue] = card.signature
     }
@@ -934,7 +934,7 @@ final class Engine: ObservableObject {
     /// "Keep them all": say *different* to every edited copy still undecided.
     func keepAllSeparate() {
         guard let c = catalog, !progress.running else { return }
-        snapshotForUndo("Keep edited copies separate")
+        snapshotForUndo(L("Keep edited copies separate"))
         for p in reviewPairs where !p.decided { Pipeline.decide(c, p.a.id, p.b.id, same: false) }
         regroup()
     }
@@ -955,17 +955,17 @@ final class Engine: ObservableObject {
         var span: String {
             let ts = rows.compactMap(\.localTime).sorted()
             guard let a = ts.first, let b = ts.last else { return "" }
-            let da = pretty(a).components(separatedBy: ",")[0], db = pretty(b).components(separatedBy: ",")[0]
+            let da = prettyDay(a), db = prettyDay(b)
             return da == db ? da : "\(da) – \(db)"
         }
         /// "same day, same place ×8 · nearest fix ×2"
         var how: String {
             var tally: [String: Int] = [:]
             for r in rows {
-                let k = r.placeSource.hasPrefix("nearest fix") ? "a nearby photo" : r.placeSource.hasPrefix("same folder") ? "the same folder" : "the same day"
+                let k = r.placeSource.hasPrefix("nearest fix") ? L("a nearby photo") : r.placeSource.hasPrefix("same folder") ? L("the same folder") : L("the same day")
                 tally[k, default: 0] += 1
             }
-            return tally.sorted { $0.value > $1.value }.map { "from \($0.key) ×\($0.value)" }.joined(separator: " · ")
+            return tally.sorted { $0.value > $1.value }.map { L("from \($0.key) ×\($0.value)") }.joined(separator: " · ")
         }
     }
     @Published var placeGroups: [PlaceGroup] = []
@@ -996,32 +996,32 @@ final class Engine: ObservableObject {
     /// Enter a day and/or a place for many photographs at once.
     func fill(_ clusters: [Int], day: Date?, place: (lat: Double, lon: Double)?) {
         guard let c = catalog, !progress.running, !clusters.isEmpty, day != nil || place != nil else { return }
-        snapshotForUndo("Fill in \(clusters.count) photo\(clusters.count == 1 ? "" : "s")")
+        snapshotForUndo(L("Fill in \(clusters.count) photo\(clusters.count == 1 ? "" : "s")"))
         var dayString: String? = nil
         if let day {
             let comps = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: day)
             dayString = String(format: "%04d:%02d:%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
         }
         Manual.set(c, clusters: clusters, day: dayString, lat: place?.lat, lon: place?.lon)
-        notice = "Filled in \(clusters.count) photograph\(clusters.count == 1 ? "" : "s")"
-            + [dayString.map { " — " + pretty($0 + " 12:00:00").components(separatedBy: ",")[0] },
+        notice = L("Filled in \(clusters.count) photograph\(clusters.count == 1 ? "" : "s")")
+            + [dayString.map { " — " + prettyDay($0 + " 12:00:00") },
                place.map { " at " + placeLabel($0.lat, $0.lon) }].compactMap { $0 }.joined()
-            + ". Nothing on disk has changed."
+            + L(". Nothing on disk has changed.")
         reresolve()
     }
 
     /// Accept the places worked out for these photographs, as they stand now.
     func confirmPlaces(_ rows: [Manual.Row]) {
         guard let c = catalog, !progress.running, !rows.isEmpty else { return }
-        snapshotForUndo("Accept \(rows.count) worked-out place\(rows.count == 1 ? "" : "s")")
+        snapshotForUndo(L("Accept \(rows.count) worked-out place\(rows.count == 1 ? "" : "s")"))
         Manual.confirm(c, places: rows.compactMap { r in r.lat.flatMap { la in r.lon.map { (cluster: r.id, lat: la, lon: $0) } } })
-        notice = "Accepted the place worked out for \(rows.count) photograph\(rows.count == 1 ? "" : "s"). Nothing on disk has changed; ⌘Z takes it back."
+        notice = L("Accepted the place worked out for \(rows.count) photograph\(rows.count == 1 ? "" : "s"). Nothing on disk has changed; ⌘Z takes it back.")
         reresolve()
     }
 
     func clearFill(_ clusters: [Int], day: Bool, place: Bool) {
         guard let c = catalog, !progress.running, !clusters.isEmpty else { return }
-        snapshotForUndo("Clear what was filled in")
+        snapshotForUndo(L("Clear what was filled in"))
         Manual.set(c, clusters: clusters, clearDay: day, clearPlace: place)
         reresolve()
     }
@@ -1035,20 +1035,20 @@ final class Engine: ObservableObject {
     /// between two days.
     func addRule(from asset: Decisions.Asset, folder: String?, from d0: Int?, to d1: Int?) {
         guard let c = catalog, let r = asset.resolution, let la = r.lat, let lo = r.lon else { return }
-        snapshotForUndo("Add a place rule")
+        snapshotForUndo(L("Add a place rule"))
         let when = d0.map { a in
             let b = d1 ?? a
             return a == b ? Resolver.dayLabel(a) : "\(Resolver.dayLabel(a)) – \(Resolver.dayLabel(b))"
         }
         let label = [folder.map { "“\($0)”" }, when].compactMap { $0 }.joined(separator: ", ")
-            + " — where \(asset.canonical?.name ?? "a photograph") was taken"
+            + L(" — where \(asset.canonical?.name ?? "a photograph") was taken")
         Pipeline.addRule(c, folder: folder, from: d0, to: d1, lat: la, lon: lo, label: label)
         loadRules(); reresolve()
     }
 
     func deleteRule(_ id: Int) {
         guard let c = catalog else { return }
-        snapshotForUndo("Remove a place rule")
+        snapshotForUndo(L("Remove a place rule"))
         Pipeline.deleteRule(c, id); loadRules(); reresolve()
     }
 
@@ -1139,14 +1139,14 @@ final class Engine: ObservableObject {
     /// moment moves, for a camera that showed local time under a wrongly stamped zone.
     func correct(_ rows: [AuditRow], keepClock: Bool = false) {
         guard let c = catalog, !progress.running, auditLoaded == auditLoad else { return }
-        snapshotForUndo(rows.count == 1 ? "Correct a time zone" : "Correct \(rows.count) time zones")
+        snapshotForUndo(rows.count == 1 ? L("Correct a time zone") : L("Correct \(rows.count) time zones"))
         Pipeline.fix(c, rows.map { ($0.finding.clusterID, $0.finding.expected) }, keepClock: keepClock)
         reresolve()
     }
 
     func undoCorrections() {
         guard let c = catalog, !progress.running else { return }
-        snapshotForUndo("Remove corrections")
+        snapshotForUndo(L("Remove corrections"))
         try? c.transaction { try c.run("DELETE FROM zone_fix;") }
         reresolve()
     }
@@ -1159,9 +1159,9 @@ final class Engine: ObservableObject {
     func exportFindings() {
         guard let c = catalog, stats.assets > 0 else { return }
         let panel = NSSavePanel()
-        panel.title = "Export findings"
-        panel.message = "One row per photograph: the copy kept, its duplicates, and where each date, timezone and place came from."
-        panel.nameFieldStringValue = "PhotoMerge findings.csv"
+        panel.title = L("Export findings")
+        panel.message = L("One row per photograph: the copy kept, its duplicates, and where each date, timezone and place came from.")
+        panel.nameFieldStringValue = L("PhotoMerge findings.csv")
         panel.allowedContentTypes = [.commaSeparatedText, .json]
         panel.allowsOtherFileTypes = false
         panel.canCreateDirectories = true
@@ -1173,9 +1173,9 @@ final class Engine: ObservableObject {
             do {
                 let data = asJSON ? try Export.json(recs) : Data(Export.csv(recs).utf8)
                 try data.write(to: url, options: .atomic)
-                result = "Exported \(recs.count) photographs to \(url.lastPathComponent)."
+                result = L("Exported \(recs.count) photographs to \(url.lastPathComponent).")
             } catch {
-                result = "Export failed: \(error.localizedDescription)"
+                result = L("Export failed: \(error.localizedDescription)")
             }
             await MainActor.run { self?.notice = result }
         }
@@ -1252,7 +1252,7 @@ final class Engine: ObservableObject {
     /// anything already read that now matches.
     func setExclusions(_ id: Int, _ text: String) {
         guard let c = catalog else { return }
-        snapshotForUndo("Change exclusions")
+        snapshotForUndo(L("Change exclusions"))
         try? c.transaction {
             let st = try c.prepare("UPDATE source SET exclude = ? WHERE id = ?;")
             st.bind(1, text.isEmpty ? nil : text).bind(2, id).done(); st.finalize()

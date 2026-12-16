@@ -73,8 +73,8 @@ enum Ballot {
         if let n = ctx.neighbourOffset, ctx.neighbourGapDays <= 14 {
             let gap = Double(ctx.neighbourGapDays)
             out.append(Signal(
-                name: "Neighbouring day",
-                detail: "the nearest day with a known zone is \(ctx.neighbourGapDays) day\(ctx.neighbourGapDays == 1 ? "" : "s") away, at \(Resolver.offsetString(n))",
+                name: L("Neighbouring day"),
+                detail: L("the nearest day with a known zone is \(ctx.neighbourGapDays) day\(ctx.neighbourGapDays == 1 ? "" : "s") away, at \(Resolver.offsetString(n))"),
                 score: { cand in
                     // a day next door is almost certainly the same zone; a fortnight
                     // away could be a different continent
@@ -88,8 +88,8 @@ enum Ballot {
         let sods = ctx.photos.map(\.secondsOfDay)
         if sods.count >= 3 {
             out.append(Signal(
-                name: "Time of day",
-                detail: "\(sods.count) photographs; a day's photography falls in waking hours",
+                name: L("Time of day"),
+                detail: L("\(sods.count) photographs; a day's photography falls in waking hours"),
                 score: { _ in
                     // The wall clock IS the local time. This signal therefore judges
                     // the *recorded* clock, not the candidate — it can only reject a
@@ -116,8 +116,8 @@ enum Ballot {
                     // it falls at local 12 − lon/15 + o. The observed centre is local.
                     let implied = (centre - 12 + lon / 15) * 3600
                     out.append(Signal(
-                        name: "Daylight",
-                        detail: String(format: "the day's light peaks at %02d:%02d local, which puts solar noon at %@",
+                        name: L("Daylight"),
+                        detail: String(format: L("the day's light peaks at %02d:%02d local, which puts solar noon at %@"),
                                        Int(centre), Int((centre - floor(centre)) * 60),
                                        Resolver.offsetString(implied)),
                         score: { cand in
@@ -140,8 +140,8 @@ enum Ballot {
         // 4. device habit — a phone usually carries a zone, so its own history is good
         if let d = ctx.deviceOffset, ctx.deviceSamples >= 3 {
             out.append(Signal(
-                name: "This camera",
-                detail: "used \(Resolver.offsetString(d)) on \(ctx.deviceSamples) nearby days",
+                name: L("This camera"),
+                detail: L("used \(Resolver.offsetString(d)) on \(ctx.deviceSamples) nearby days"),
                 score: { cand in abs(cand - d) < 1 ? 1.0 : max(0, 1 - abs(cand - d) / 3600 / 12) }))
         }
 
@@ -153,8 +153,8 @@ enum Ballot {
             if implied > 43200 { implied -= 86400 }
             if implied < -43200 { implied += 86400 }
             out.append(Signal(
-                name: "Filename",
-                detail: "an epoch-millisecond filename fixes the instant, implying \(Resolver.offsetString(implied))",
+                name: L("Filename"),
+                detail: L("an epoch-millisecond filename fixes the instant, implying \(Resolver.offsetString(implied))"),
                 score: { cand in abs(cand - implied) < 900 ? 1.0 : 0.0 }))
         }
 

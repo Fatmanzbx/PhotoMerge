@@ -8,9 +8,10 @@ func byteString(_ n: Int) -> String {
     return f.string(fromByteCount: Int64(n))
 }
 
-/// "2021:03:07 14:22:31" → "7 Mar 2021, 14:22"
+/// "2021:03:07 14:22:31" → "7 Mar 2021, 14:22" (in Chinese "2021年3月7日 14:22")
 func pretty(_ s: String) -> String {
     guard let p = Resolver.parse(s) else { return s }
+    if Lang.chinese { return String(format: "%d年%d月%d日 %02d:%02d", p.y, p.mo, p.d, p.h, p.mi) }
     let months = ["", "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
     let mo = (1...12).contains(p.mo) ? months[p.mo] : "?"
     return String(format: "%d %@ %d, %02d:%02d", p.d, mo, p.y, p.h, p.mi)
@@ -61,6 +62,13 @@ enum Crash {
 
 /// A place as a person says it — "Lisbon, Portugal" — from the offline gazetteer,
 /// falling back to coordinates where no town is near enough to name honestly.
+/// The day alone, as `pretty` writes it.
+func prettyDay(_ s: String) -> String {
+    let p = pretty(s)
+    if Lang.chinese { return String(p.split(separator: " ").first ?? "") }
+    return String(p.split(separator: ",").first ?? "")
+}
+
 func placeLabel(_ lat: Double, _ lon: Double) -> String {
     Gazetteer.describe(lat, lon) ?? prettyPlace(lat, lon)
 }

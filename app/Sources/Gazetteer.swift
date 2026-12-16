@@ -80,7 +80,7 @@ enum Gazetteer {
     static func describe(_ lat: Double, _ lon: Double) -> String? {
         guard let n = nearest(lat, lon) else { return nil }
         if n.km <= 15 { return n.place.label }
-        if n.km <= 60 { return "near " + n.place.label }
+        if n.km <= 60 { return L("near \(n.place.label)") }
         return nil
     }
 

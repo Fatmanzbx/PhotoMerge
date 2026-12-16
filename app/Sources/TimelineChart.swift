@@ -23,34 +23,34 @@ struct TimelineChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
             HStack(spacing: D.Space.l) {
-                legend("Read from the file", Self.read)
-                legend("Estimated", Self.worked)
-                legend("No timezone", Self.unknown)
+                legend(L("Read from the file"), Self.read)
+                legend(L("Estimated"), Self.worked)
+                legend(L("No timezone"), Self.unknown)
                 Spacer()
                 if let m = hovered {
-                    Text("\(label(m.month)) · \(m.total) — \(m.read) read, \(m.worked) estimated, \(m.unknown) no zone")
+                    Text(L("\(label(m.month)) · \(m.total) — \(m.read) read, \(m.worked) estimated, \(m.unknown) no zone"))
                         .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
                 } else {
-                    Text("Hover a month").font(.system(size: 15)).foregroundStyle(.tertiary)
+                    Text(L("Hover a month")).font(.system(size: 15)).foregroundStyle(.tertiary)
                 }
             }
             Chart {
                 ForEach(months) { m in
-                    BarMark(x: .value("Month", m.date, unit: .month), y: .value("Photographs", m.read))
-                        .foregroundStyle(by: .value("How", "Read from the file"))
-                    BarMark(x: .value("Month", m.date, unit: .month), y: .value("Photographs", m.worked))
-                        .foregroundStyle(by: .value("How", "Estimated"))
-                    BarMark(x: .value("Month", m.date, unit: .month), y: .value("Photographs", m.unknown))
-                        .foregroundStyle(by: .value("How", "No timezone"))
+                    BarMark(x: .value(L("Month"), m.date, unit: .month), y: .value(L("Photographs"), m.read))
+                        .foregroundStyle(by: .value(L("How"), L("Read from the file")))
+                    BarMark(x: .value(L("Month"), m.date, unit: .month), y: .value(L("Photographs"), m.worked))
+                        .foregroundStyle(by: .value(L("How"), L("Estimated")))
+                    BarMark(x: .value(L("Month"), m.date, unit: .month), y: .value(L("Photographs"), m.unknown))
+                        .foregroundStyle(by: .value(L("How"), L("No timezone")))
                 }
                 if let m = hovered {
-                    RuleMark(x: .value("Month", m.date, unit: .month))
+                    RuleMark(x: .value(L("Month"), m.date, unit: .month))
                         .foregroundStyle(Color.primary.opacity(0.12))
                         .lineStyle(StrokeStyle(lineWidth: 8))
                 }
             }
             .chartForegroundStyleScale([
-                "Read from the file": Self.read, "Estimated": Self.worked, "No timezone": Self.unknown,
+                L("Read from the file"): Self.read, L("Estimated"): Self.worked, L("No timezone"): Self.unknown,
             ])
             .chartLegend(.hidden)                    // drawn above, with the hover readout
             .chartXAxis {
@@ -68,7 +68,7 @@ struct TimelineChart: View {
             }
             .chartXSelection(value: $hover)
             .frame(height: 150)
-            .accessibilityLabel("Photographs per month, by how their time was known")
+            .accessibilityLabel(L("Photographs per month, by how their time was known"))
         }
     }
 
@@ -80,9 +80,9 @@ struct TimelineChart: View {
     }
 
     private func label(_ m: String) -> String {
-        let months = ["", "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+        let months = ["", L("Jan"),L("Feb"),L("Mar"),L("Apr"),L("May"),L("Jun"),L("Jul"),L("Aug"),L("Sep"),L("Oct"),L("Nov"),L("Dec")]
         let i = Int(m.suffix(2)) ?? 0
-        return "\(i >= 1 && i <= 12 ? months[i] : "?") \(m.prefix(4))"
+        return L("\(i >= 1 && i <= 12 ? months[i] : "?") \(m.prefix(4))")
     }
 }
 

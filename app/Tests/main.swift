@@ -2294,6 +2294,50 @@ func testAreas() {
     check("and reads as chosen, not inferred", !isInferred("you confirmed it"))
 }
 
+/// The Chinese option: English is untouched, Chinese fills values where the
+/// translation places them, and stored English values are shown translated.
+func testLang() {
+    print("lang")
+    let n = 3, name = "IMG_1.jpg"
+    Lang.chinese = false
+    eq("English is the sentence as written", L("Moved \(n) photo\(n == 1 ? "" : "s") into \(name)"),
+       "Moved 3 photos into IMG_1.jpg")
+    eq("English key replaces each value by its place", LString("Moved \(n) photo\(n == 1 ? "" : "s")").key, "Moved {0} photo{1}")
+    eq("English stored value shown as stored", Ldyn("kept: you chose this copy"), "kept: you chose this copy")
+
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Resources/zh-Hans.json")
+    let t = Lang.load(url)
+    check("the Chinese table loads", t.strings.count > 600, "\(t.strings.count)")
+    let saved = (Lang.table, Lang.dynamic)
+    Lang.table = t.strings; Lang.dynamic = Lang.compile(t.dynamic)
+    Lang.chinese = true
+    defer { Lang.chinese = false; Lang.table = saved.0; Lang.dynamic = saved.1 }
+
+    let moved = L("Moved \(n) photo\(n == 1 ? "" : "s") into \(name)")
+    check("Chinese keeps the count and the name", moved.contains("3") && moved.contains("IMG_1.jpg") && !moved.contains("Moved"), moved)
+    check("Chinese leaves out the English plural", !moved.contains("photos"), moved)
+    eq("a sentence with no translation stays English", L("No such sentence \(n)"), "No such sentence 3")
+    eq("a stored reason is translated", Ldyn("kept: you chose this copy"), "保留：你选择了这个副本")
+    eq("a stored reason with values is translated", Ldyn("kept: 4032×3024, 2210 KB — most pixels in this group"),
+       "保留：4032×3024，2210 KB——这一组中像素最多")
+    eq("a stored place source with a number", Ldyn("nearest fix, 12 min"), "最近的定位，相隔 12 分钟")
+    eq("an unknown stored value is shown as it is", Ldyn("something new"), "something new")
+    eq("dates read the Chinese way", pretty("2023:07:03 17:19:00"), "2023年7月3日 17:19")
+    eq("the day alone", prettyDay("2023:07:03 17:19:00"), "2023年7月3日")
+    // every placeholder a translation uses is one the English sentence has
+    var bad: [String] = []
+    for (k, v) in t.strings {
+        func marks(_ x: String) -> [String] {
+            let re = try! NSRegularExpression(pattern: #"\{\d+\}"#)
+            return re.matches(in: x, range: NSRange(x.startIndex..., in: x)).map { (x as NSString).substring(with: $0.range) }
+        }
+        let want = Set(marks(k)), got = marks(v)
+        if !Set(got).isSubset(of: want) || Set(got).count != got.count { bad.append(k) }
+    }
+    check("translations use only their sentence's placeholders, once", bad.isEmpty, bad.prefix(3).joined(separator: " | "))
+}
+
 func testGazetteer() {
     print("\nplace names, offline")
     check("the places file is found and loaded", Gazetteer.places.count > 30_000)
@@ -2708,6 +2752,7 @@ testReview3()
 testAreas()
 testActRules()
 testGazetteer()
+testLang()
 if let root {
     testSniff(root)
     testExtract(root)

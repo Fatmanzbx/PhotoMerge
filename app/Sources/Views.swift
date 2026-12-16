@@ -13,10 +13,10 @@ struct SourcesView: View {
         VStack(spacing: 0) {
             if engine.sources.isEmpty {
                 EmptyState(icon: "folder.badge.plus",
-                           title: "Add the folders that hold your photographs",
-                           message: "A Google Takeout, an old library, a folder of phone dumps — anything. PhotoMerge reads them and reports what it finds. It never moves, changes or deletes a file.") {
+                           title: L("Add the folders that hold your photographs"),
+                           message: L("A Google Takeout, an old library, a folder of phone dumps — anything. PhotoMerge reads them and reports what it finds. It never moves, changes or deletes a file.")) {
                     Button { pick() } label: {
-                        Label("Choose folders…", systemImage: "plus")
+                        Label(L("Choose folders…"), systemImage: "plus")
                     }
                     .buttonStyle(.bigProminent)
                     .controlSize(.extraLarge)
@@ -28,7 +28,7 @@ struct SourcesView: View {
                         if !engine.progress.running, engine.sourceInfo.contains(where: { $0.unread > 0 }) {
                             ResumeBanner(unread: engine.sourceInfo.reduce(0) { $0 + $1.unread })
                         }
-                        SectionLabel(text: "\(engine.sources.count) source\(engine.sources.count == 1 ? "" : "s")")
+                        SectionLabel(text: L("\(engine.sources.count) source\(engine.sources.count == 1 ? "" : "s")"))
                             .padding(.top, D.Space.s)
                         ForEach(engine.sourceInfo) { SourceCard(info: $0) }
                     }
@@ -36,28 +36,28 @@ struct SourcesView: View {
                 }
             }
         }
-        .confirmationDialog("Forget all \(engine.sources.count) source\(engine.sources.count == 1 ? "" : "s")?",
+        .confirmationDialog(L("Forget all \(engine.sources.count) source\(engine.sources.count == 1 ? "" : "s")?"),
                             isPresented: $confirmClear) {
-            Button("Forget all", role: .destructive) { engine.removeAll() }
+            Button(L("Forget all"), role: .destructive) { engine.removeAll() }
         } message: {
-            Text("Everything read from them is forgotten, and reading them again takes as long as the first time. Your folders and photos are not touched.")
+            Text(L("Everything read from them is forgotten, and reading them again takes as long as the first time. Your folders and photos are not touched."))
         }
         .toolbar {
             ToolbarItemGroup {
-                Button { pick() } label: { Label("Add folder", systemImage: "plus") }
+                Button { pick() } label: { Label(L("Add folder"), systemImage: "plus") }
                     .disabled(engine.progress.running)
                 Button {
                     engine.analyse()
                 } label: {
-                    Label("Analyse", systemImage: "sparkle.magnifyingglass")
+                    Label(L("Analyse"), systemImage: "sparkle.magnifyingglass")
                 }
                 .buttonStyle(.bigProminent)
                 .disabled(engine.sources.isEmpty || engine.progress.running)
                 // One click used to forget a whole analysed library, without a word.
                 Button(role: .destructive) { confirmClear = true } label: {
-                    Label("Clear", systemImage: "trash")
+                    Label(L("Clear"), systemImage: "trash")
                 }
-                .help("Forget every source and what was read from it. No folder is touched.")
+                .help(L("Forget every source and what was read from it. No folder is touched."))
                 .disabled(engine.progress.running || engine.sources.isEmpty)
             }
         }
@@ -68,8 +68,8 @@ struct SourcesView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Choose folders to analyse. They are only read, never changed."
+        panel.prompt = L("Add")
+        panel.message = L("Choose folders to analyse. They are only read, never changed.")
         if panel.runModal() == .OK { panel.urls.forEach(engine.addSource); engine.analyse() }
     }
 }
@@ -81,13 +81,13 @@ struct ResumeBanner: View {
         HStack(spacing: D.Space.m) {
             Image(systemName: "pause.circle.fill").font(.system(size: 26)).foregroundStyle(D.attention)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(unread) file\(unread == 1 ? "" : "s") found but not read yet")
+                Text(L("\(unread) file\(unread == 1 ? "" : "s") found but not read yet"))
                     .font(.system(size: 22, weight: .semibold))
-                Text("The last run stopped part-way. Everything read so far is kept; continuing reads only the rest.")
+                Text(L("The last run stopped part-way. Everything read so far is kept; continuing reads only the rest."))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Continue") { engine.analyse() }.buttonStyle(.bigProminent)
+            Button(L("Continue")) { engine.analyse() }.buttonStyle(.bigProminent)
         }
         .padding(D.Space.m)
         .background(D.attention.opacity(0.08), in: RoundedRectangle(cornerRadius: D.Radius.card))
@@ -100,7 +100,7 @@ struct SourceCard: View {
     @State private var confirmRemove = false
     @State private var editing = false
     @State private var draft = ""
-    static let presets = ["Screenshots", "WhatsApp Images", "Thumbnails", "*.png", "*.gif", ".trashed-*"]
+    static let presets = [L("Screenshots"), L("WhatsApp Images"), L("Thumbnails"), "*.png", "*.gif", ".trashed-*"]
 
     var body: some View {
         Card {
@@ -116,32 +116,32 @@ struct SourceCard: View {
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.head)
                     if !info.available {
-                        Text("Not found — unplugged or moved. Its files are kept until it is back or removed.")
+                        Text(L("Not found — unplugged or moved. Its files are kept until it is back or removed."))
                             .font(.system(size: 15)).foregroundStyle(D.attention)
                     }
                     if info.files > 0 {
                         HStack(spacing: D.Space.m) {
-                            fact(info.images.formatted(), "photos")
-                            fact(info.videos.formatted(), "videos")
+                            fact(info.images.formatted(), L("photos"))
+                            fact(info.videos.formatted(), L("videos"))
                             fact(byteString(info.bytes), "")
                             if let a = info.earliest, let b = info.latest {
                                 fact(String(a.prefix(4)) + (a.prefix(4) == b.prefix(4) ? "" : "–" + b.prefix(4)), "")
                             }
-                            if info.unread > 0 { fact(info.unread.formatted(), "not read yet", D.attention) }
+                            if info.unread > 0 { fact(info.unread.formatted(), L("not read yet"), D.attention) }
                             if info.unreadable > 0 {
-                                fact("\(info.unreadable)", "could not be opened", D.attention)
-                                    .help("Permissions, or a file that vanished while being read. It is tried again if it changes.")
+                                fact("\(info.unreadable)", L("could not be opened"), D.attention)
+                                    .help(L("Permissions, or a file that vanished while being read. It is tried again if it changes."))
                             }
                             if info.unrecognised > 0 {
-                                fact(info.unrecognised.formatted(), "not photos or videos the app reads", D.attention)
-                                    .help("Left out: \(info.unrecognisedKinds). PhotoMerge reads JPEG, PNG, GIF, WebP, HEIC/AVIF, TIFF and TIFF-based RAW, and MP4/MOV video. AVI, MKV, WMV and other formats are not included in a clean library.")
+                                fact(info.unrecognised.formatted(), L("not photos or videos the app reads"), D.attention)
+                                    .help(L("Left out: \(info.unrecognisedKinds). PhotoMerge reads JPEG, PNG, GIF, WebP, HEIC/AVIF, TIFF and TIFF-based RAW, and MP4/MOV video. AVI, MKV, WMV and other formats are not included in a clean library."))
                             }
                         }
                         .padding(.top, 2)
                     }
                 }
                 Spacer()
-                Button(info.exclude.isEmpty ? "Exclude…" : "Exclusions (\(info.exclude.split(whereSeparator: \.isNewline).count))") {
+                Button(info.exclude.isEmpty ? L("Exclude…") : L("Exclusions (\(info.exclude.split(whereSeparator: \.isNewline).count))")) {
                     draft = info.exclude; editing.toggle()
                 }
                 .buttonStyle(.link).font(.system(size: 15))
@@ -149,20 +149,20 @@ struct SourceCard: View {
                 Button { if info.files > 0 { confirmRemove = true } else { engine.removeSource(info.id) } } label: {
                     Image(systemName: "minus.circle")
                 }
-                    .accessibilityLabel("Forget this source")
+                    .accessibilityLabel(L("Forget this source"))
                     .buttonStyle(.borderless)
-                    .help("Forget this source. The folder is not touched.")
+                    .help(L("Forget this source. The folder is not touched."))
                     .disabled(engine.progress.running)
-                    .confirmationDialog("Forget \((info.path as NSString).lastPathComponent)?", isPresented: $confirmRemove) {
-                        Button("Forget it", role: .destructive) { engine.removeSource(info.id) }
+                    .confirmationDialog(L("Forget \((info.path as NSString).lastPathComponent)?"), isPresented: $confirmRemove) {
+                        Button(L("Forget it"), role: .destructive) { engine.removeSource(info.id) }
                     } message: {
-                        Text("The \(info.files) files read from it are forgotten. The folder is not touched.")
+                        Text(L("The \(info.files) files read from it are forgotten. The folder is not touched."))
                     }
             }
             if editing {
                 VStack(alignment: .leading, spacing: D.Space.s) {
                     Divider()
-                    Text("Leave out — one per line. A name skips that folder or file anywhere inside; a pattern with * matches names or paths.")
+                    Text(L("Leave out — one per line. A name skips that folder or file anywhere inside; a pattern with * matches names or paths."))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                     TextEditor(text: $draft)
                         .font(.system(size: 21, design: .monospaced))
@@ -177,11 +177,11 @@ struct SourceCard: View {
                             .controlSize(.regular)
                         }
                         Spacer()
-                        Button("Cancel") { editing = false }.controlSize(.regular)
-                        Button("Save") { engine.setExclusions(info.id, draft); editing = false }
+                        Button(L("Cancel")) { editing = false }.controlSize(.regular)
+                        Button(L("Save")) { engine.setExclusions(info.id, draft); editing = false }
                             .controlSize(.regular).buttonStyle(.bigProminent)
                     }
-                    Text("Takes effect on the next analysis (⌘R). Files already read that match are forgotten; nothing on disk is touched.")
+                    Text(L("Takes effect on the next analysis (⌘R). Files already read that match are forgotten; nothing on disk is touched."))
                         .font(.system(size: 18)).foregroundStyle(.tertiary)
                 }
                 .padding(.top, D.Space.s)
@@ -213,17 +213,17 @@ struct GroupsView: View {
     var body: some View {
         if engine.groups.isEmpty && engine.reviewPairs.isEmpty {
             EmptyState(icon: engine.stats.files == 0 ? "questionmark.folder" : "checkmark.seal.fill",
-                       title: engine.stats.files == 0 ? "Nothing analysed yet"
-                                                      : "No duplicates found",
+                       title: engine.stats.files == 0 ? L("Nothing analysed yet")
+                                                      : L("No duplicates found"),
                        message: engine.stats.files == 0
-                            ? "Add a folder and press Analyse."
-                            : "All \(engine.stats.files) files are distinct at the current similarity setting. Widen the radius in Dials to look harder.")
+                            ? L("Add a folder and press Analyse.")
+                            : L("All \(engine.stats.files) files are distinct at the current similarity setting. Widen the radius in Dials to look harder."))
         } else {
             VStack(spacing: 0) {
                 if !engine.reviewPairs.isEmpty {
                     Segments(selection: $mode, items: [(Mode.groups, engine.groupsTotal > engine.groups.count
-                                                            ? "Groups  \(engine.groups.count) of \(engine.groupsTotal.formatted())" : "Groups  \(engine.groups.count)"),
-                                                       (Mode.review, undecided > 0 ? "Edited copies  \(undecided)" : "Edited copies ✓")])
+                                                            ? L("Groups  \(engine.groups.count) of \(engine.groupsTotal.formatted())") : L("Groups  \(engine.groups.count)")),
+                                                       (Mode.review, undecided > 0 ? L("Edited copies  \(undecided)") : L("Edited copies ✓"))])
                     .padding(.vertical, D.Space.s)
                     Divider()
                 }
@@ -239,8 +239,8 @@ struct GroupsView: View {
 
     @ViewBuilder private var groups: some View {
         if engine.groups.isEmpty {
-            EmptyState(icon: "checkmark.seal.fill", title: "No duplicates yet",
-                       message: "Nothing was merged automatically. The pairs under Edited copies are ones the app would not decide on its own.")
+            EmptyState(icon: "checkmark.seal.fill", title: L("No duplicates yet"),
+                       message: L("Nothing was merged automatically. The pairs under Edited copies are ones the app would not decide on its own."))
         } else {
             HSplitView {
                 List(selection: $selected) {
@@ -255,8 +255,8 @@ struct GroupsView: View {
                     GroupDetail(group: g)
                 } else {
                     EmptyState(icon: "sidebar.right",
-                               title: "Select a group",
-                               message: "Each group is one photograph the app believes it has more than one copy of. Open one to see why, and which copy it would keep.")
+                               title: L("Select a group"),
+                               message: L("Each group is one photograph the app believes it has more than one copy of. Open one to see why, and which copy it would keep."))
                 }
             }
             // ←/→ move between groups without leaving the keyboard (PLAN §5)
@@ -285,12 +285,12 @@ struct ReviewList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: D.Space.l) {
-                Text("Pairs that may be one photo: an edit, another format, or a frame of a burst. The app never merges these on its own — say for each.")
+                Text(L("Pairs that may be one photo: an edit, another format, or a frame of a burst. The app never merges these on its own — say for each."))
                     .font(.system(size: 18)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 640, alignment: .leading)
                 if engine.reviewPairs.contains(where: \.isVideo) {
-                    Text("For video clips the app compares only three frames: play both before you say.")
+                    Text(L("For video clips the app compares only three frames: play both before you say."))
                         .font(.system(size: 18)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 640, alignment: .leading)
@@ -319,19 +319,19 @@ struct ReviewCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: D.Space.s) {
                     if pair.decided {
-                        Label(pair.outcome == .youSame ? (pair.isVideo ? "You said: the same recording" : "You said: the same photograph")
-                                                       : (pair.isVideo ? "You said: different recordings" : "You said: different photographs"),
+                        Label(pair.outcome == .youSame ? (pair.isVideo ? L("You said: the same recording") : L("You said: the same photograph"))
+                                                       : (pair.isVideo ? L("You said: different recordings") : L("You said: different photographs")),
                               systemImage: "checkmark.circle.fill")
                             .font(.system(size: 18).weight(.medium))
                             .foregroundStyle(D.keep)
-                        Button("Undo") { engine.decide(pair, same: nil) }
+                        Button(L("Undo")) { engine.decide(pair, same: nil) }
                     } else {
                         Button { engine.decide(pair, same: true) } label: {
-                            Label(pair.isVideo ? "Same recording — keep one" : "Same photograph — keep one", systemImage: "square.on.square")
+                            Label(pair.isVideo ? L("Same recording — keep one") : L("Same photograph — keep one"), systemImage: "square.on.square")
                         }
                         .buttonStyle(.bigProminent)
                         Button { engine.decide(pair, same: false) } label: {
-                            Label("Different — keep both", systemImage: "square.split.2x1")
+                            Label(L("Different — keep both"), systemImage: "square.split.2x1")
                         }
                     }
                 }
@@ -347,7 +347,7 @@ struct ReviewCard: View {
             Thumb(path: s.path, side: 180)
                 .overlay(alignment: .topLeading) {
                     if !pair.decided || pair.outcome == .youSame, s.id == keeps.id {
-                        Badge(text: pair.decided ? "KEPT" : "WOULD KEEP", color: D.keep)
+                        Badge(text: pair.decided ? L("KEPT") : L("WOULD KEEP"), color: D.keep)
                             .background(.regularMaterial, in: Capsule())
                             .padding(6)
                     }
@@ -362,10 +362,10 @@ struct ReviewCard: View {
             }
             HStack(spacing: D.Space.m) {
                 if s.seconds != nil {
-                    Button("Play") { NSWorkspace.shared.open(URL(fileURLWithPath: s.path)) }
-                        .help("Opens the clip in your video player")
+                    Button(L("Play")) { NSWorkspace.shared.open(URL(fileURLWithPath: s.path)) }
+                        .help(L("Opens the clip in your video player"))
                 }
-                Button("Show in Finder") {
+                Button(L("Show in Finder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)])
                 }
             }
@@ -375,16 +375,16 @@ struct ReviewCard: View {
 
     private var explanation: String {
         if pair.isVideo {
-            return pair.decided ? "You decided this pair."
-                : "The same length, and the three frames sampled from each agree. That is what one recording saved twice looks like — and also what two takes from a fixed camera look like."
+            return pair.decided ? L("You decided this pair.")
+                : L("The same length, and the three frames sampled from each agree. That is what one recording saved twice looks like — and also what two takes from a fixed camera look like.")
         }
         guard let hi = pair.maeHi, let lo = pair.maeLo else {
-            return "You decided this pair by hand."
+            return L("You decided this pair by hand.")
         }
         if hi - lo > Clusterer.maxSlope {
-            return "Taken in the same second and nearly alike, but the fine detail differs. That is what two frames of a burst look like — and also one shot saved in another format. Look at both, then say."
+            return L("Taken in the same second and nearly alike, but the fine detail differs. That is what two frames of a burst look like — and also one shot saved in another format. Look at both, then say.")
         }
-        return String(format: "Taken at the same instant, and they differ evenly across the frame — %.1f on a 0–255 scale in the fine detail, %.1f in the broad shapes — the way an edit, a filter or a crop does. Two different photographs would differ more in the detail than in the shapes; two saves of one photograph would differ by under %.0f.",
+        return String(format: L("Taken at the same instant, and they differ evenly across the frame — %.1f on a 0–255 scale in the fine detail, %.1f in the broad shapes — the way an edit, a filter or a crop does. Two different photographs would differ more in the detail than in the shapes; two saves of one photograph would differ by under %.0f."),
                       hi, lo, Clusterer.confirmMAE)
     }
 
@@ -409,7 +409,7 @@ struct GroupRow: View {
             Thumb(path: group.files.first?.path, side: 46)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: D.Space.s) {
-                    Text("\(group.size) copies")
+                    Text(L("\(group.size) copies"))
                         .font(.system(size: 22, weight: .medium))
                     Badge(text: methodLabel, color: .secondary)
                 }
@@ -429,11 +429,11 @@ struct GroupRow: View {
 
     private var methodLabel: String {
         switch group.method {
-        case "exact":          return "IDENTICAL"
-        case "same image":     return "RE-ENCODED"
-        case "same recording": return "VIDEO"
-        case "chosen":         return "YOUR CALL"
-        default:               return "SIMILAR"
+        case "exact":          return L("IDENTICAL")
+        case "same image":     return L("RE-ENCODED")
+        case "same recording": return L("VIDEO")
+        case "chosen":         return L("YOUR CALL")
+        default:               return L("SIMILAR")
         }
     }
 }
@@ -449,9 +449,9 @@ struct GroupDetail: View {
         let dups = group.files.filter { $0.role == "duplicate" }
         let clips = dups.filter { ($0.reason ?? "").contains("motion clip") }.count
         if clips > 0, clips == dups.count {
-            return "One photograph, with \(clips == 1 ? "an extra copy" : "\(clips) extra copies") of its Live Photo clip"
+            return L("One photograph, with \(clips == 1 ? L("an extra copy") : L("\(clips) extra copies")) of its Live Photo clip")
         }
-        return "\(group.size) copies of one \(group.method == "same recording" ? "recording" : "photograph")"
+        return group.method == "same recording" ? L("\(group.size) copies of one recording") : L("\(group.size) copies of one photograph")
     }
 
     var body: some View {
@@ -461,7 +461,7 @@ struct GroupDetail: View {
                 VStack(alignment: .leading, spacing: D.Space.xs) {
                     Text(headline)
                         .font(.system(size: 28, weight: .semibold))
-                    Text("Keeping the copy marked **KEEP**. The rest are \(byteString(group.wasted)) of duplicate data.")
+                    Text(LocalizedStringKey(L("Keeping the copy marked **KEEP**. The rest are \(byteString(group.wasted)) of duplicate data.")))
                         .font(.system(size: 18)).foregroundStyle(.secondary)
                 }
 
@@ -469,33 +469,33 @@ struct GroupDetail: View {
                 Card {
                     VStack(alignment: .leading, spacing: D.Space.s) {
                         HStack {
-                            SectionLabel(text: "What this photograph is")
+                            SectionLabel(text: L("What this photograph is"))
                             Spacer()
-                            Button("Why?") { engine.inspect(group.id) }
+                            Button(L("Why?")) { engine.inspect(group.id) }
                                 .buttonStyle(.link).font(.system(size: 15))
                         }
-                        FactRow(label: "When",
+                        FactRow(label: L("When"),
                                 value: group.localTime.map {
                                     pretty($0) + (group.utcOffset.map { " (\($0))" } ?? "")
-                                } ?? "unknown",
+                                } ?? L("unknown"),
                                 source: [group.timeSource, group.zoneSource]
                                     .compactMap { $0 }.filter { $0 != "none" }
                                     .joined(separator: " · "))
-                        FactRow(label: "Where",
-                                value: group.lat.map { placeLabel($0, group.lon ?? 0) } ?? "unknown",
+                        FactRow(label: L("Where"),
+                                value: group.lat.map { placeLabel($0, group.lon ?? 0) } ?? L("unknown"),
                                 source: group.placeSource == "none" ? "" : (group.placeSource ?? ""))
                     }
                 }
 
                 TipBanner(id: "keep-keys", icon: "keyboard",
-                          text: "Press 1–9 to keep a different copy, or space to compare them side by side.")
+                          text: L("Press 1–9 to keep a different copy, or space to compare them side by side."))
                 // the copies
                 HStack {
-                    SectionLabel(text: "The copies")
+                    SectionLabel(text: L("The copies"))
                     Spacer()
-                    Button { compare = true } label: { Label("Compare", systemImage: "rectangle.split.2x1") }
+                    Button { compare = true } label: { Label(L("Compare"), systemImage: "rectangle.split.2x1") }
                         .controlSize(.regular)
-                        .help("Side by side at the same size, or flip between them (space)")
+                        .help(L("Side by side at the same size, or flip between them (space)"))
                 }
                 // The number beside a copy is the key that keeps it. A Live Photo's clip
                 // takes no number, so the count skips it — before this, every copy listed
@@ -538,13 +538,13 @@ struct CompareView: View {
     var body: some View {
         VStack(spacing: D.Space.m) {
             HStack {
-                Segments(selection: $flipped, items: [(false, "Side by side"), (true, "Flip")])
+                Segments(selection: $flipped, items: [(false, L("Side by side")), (true, L("Flip"))])
                 if flipped {
-                    Text("Space or ←/→ flips between them")
+                    Text(L("Space or ←/→ flips between them"))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Done")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             if flipped {
                 pane(showB ? b : a, big: true)
@@ -579,7 +579,7 @@ struct CompareView: View {
                     Text((f.path as NSString).lastPathComponent)
                         .font(.system(size: 21, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 }
-                if f.role == "canonical" { Badge(text: "KEEP", color: D.keep) }
+                if f.role == "canonical" { Badge(text: L("KEEP"), color: D.keep) }
                 Spacer()
                 Text("\(f.w)×\(f.h) · \(byteString(f.bytes)) · \((f.path as NSString).pathExtension.uppercased())")
                     .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
@@ -641,11 +641,11 @@ struct CopyRow: View {
             VStack(alignment: .leading, spacing: D.Space.xs) {
                 HStack(spacing: D.Space.s) {
                     if file.role == "canonical" {
-                        Badge(text: chosenByYou ? "KEEP · YOUR CHOICE" : "KEEP", color: D.keep)
+                        Badge(text: chosenByYou ? L("KEEP · YOUR CHOICE") : L("KEEP"), color: D.keep)
                     } else if file.role == "companion" {
-                        Badge(text: "LIVE PHOTO CLIP", color: .blue)
+                        Badge(text: L("LIVE PHOTO CLIP"), color: .blue)
                     } else {
-                        Badge(text: "DUPLICATE", color: .secondary)
+                        Badge(text: L("DUPLICATE"), color: .secondary)
                     }
                     Text("\(file.w) × \(file.h)")
                         .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
@@ -659,23 +659,23 @@ struct CopyRow: View {
                     .font(.system(size: 18)).foregroundStyle(.tertiary)
                     .lineLimit(1).truncationMode(.head)
                 if let r = file.reason {
-                    Text(r).font(.system(size: 15)).foregroundStyle(.secondary)
+                    Text(Ldyn(r)).font(.system(size: 15)).foregroundStyle(.secondary)
                 }
                 HStack(spacing: D.Space.m) {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)])
                     } label: {
-                        Label("Show in Finder", systemImage: "arrow.up.forward.app")
+                        Label(L("Show in Finder"), systemImage: "arrow.up.forward.app")
                             .font(.system(size: 15))
                     }
                     .buttonStyle(.link)
                     if let group, file.role == "duplicate" {
-                        Button("Keep this copy instead") { engine.keep(file.id, in: group) }
+                        Button(L("Keep this copy instead")) { engine.keep(file.id, in: group) }
                             .buttonStyle(.link).font(.system(size: 15))
                             .disabled(engine.progress.running)
                     }
                     if let group, file.role == "canonical", chosenByYou {
-                        Button("Let the app choose") { engine.keep(nil, in: group) }
+                        Button(L("Let the app choose")) { engine.keep(nil, in: group) }
                             .buttonStyle(.link).font(.system(size: 15))
                             .disabled(engine.progress.running)
                     }
@@ -689,7 +689,7 @@ struct CopyRow: View {
                     .foregroundStyle(.tertiary)
                     .frame(width: 18, height: 18)
                     .background(.quinary, in: RoundedRectangle(cornerRadius: 4))
-                    .help("Press \(index + 1) to keep this copy")
+                    .help(L("Press \(index + 1) to keep this copy"))
             }
         }
         .padding(D.Space.m)
@@ -715,23 +715,23 @@ struct TimelineView: View {
         let s = engine.stats
         if s.assets == 0 {
             EmptyState(icon: "calendar.badge.clock",
-                       title: "Nothing analysed yet",
-                       message: "Once a folder has been analysed, this is where the dates and places end up — and how each one was arrived at.")
+                       title: L("Nothing analysed yet"),
+                       message: L("Once a folder has been analysed, this is where the dates and places end up — and how each one was arrived at."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: D.Space.l) {
-                    SectionLabel(text: "Coverage")
+                    SectionLabel(text: L("Coverage"))
                     HStack(spacing: D.Space.m) {
-                        CoverageCard(title: "Dated", have: s.dated, total: s.assets,
-                                     note: s.guessedTime > 0 ? "\(s.guessedTime) from the file's timestamp only" : "all read from the photograph")
-                        CoverageCard(title: "Timezone", have: s.zoned, total: s.assets,
-                                     note: "a date without a zone cannot be ordered against another zone")
-                        CoverageCard(title: "Located", have: s.located, total: s.assets,
-                                     note: s.inferredPlace > 0 ? "\(s.inferredPlace) inferred from the same day" : "all measured")
+                        CoverageCard(title: L("Dated"), have: s.dated, total: s.assets,
+                                     note: s.guessedTime > 0 ? L("\(s.guessedTime) from the file's timestamp only") : L("all read from the photograph"))
+                        CoverageCard(title: L("Timezone"), have: s.zoned, total: s.assets,
+                                     note: L("a date without a zone cannot be ordered against another zone"))
+                        CoverageCard(title: L("Located"), have: s.located, total: s.assets,
+                                     note: s.inferredPlace > 0 ? L("\(s.inferredPlace) inferred from the same day") : L("all measured"))
                     }
 
                     if engine.months.count > 1 {
-                        SectionLabel(text: "Over time")
+                        SectionLabel(text: L("Over time"))
                         Card { TimelineChart(months: engine.months) }
                     }
 
@@ -743,8 +743,8 @@ struct TimelineView: View {
 
                     if !engine.settled.isEmpty {
                         HStack(alignment: .firstTextBaseline) {
-                            SectionLabel(text: "Settled by you")
-                            Badge(text: engine.settled.count == 1 ? "1 DAY" : "\(engine.settled.count) DAYS",
+                            SectionLabel(text: L("Settled by you"))
+                            Badge(text: engine.settled.count == 1 ? "1 DAY" : L("\(engine.settled.count) DAYS"),
                                   color: D.keep)
                             Spacer()
                         }
@@ -756,21 +756,21 @@ struct TimelineView: View {
                                         Text(s.offset)
                                             .font(.system(size: 21, design: .monospaced))
                                             .foregroundStyle(D.keep)
-                                        Text("\(s.photographs) photograph\(s.photographs == 1 ? "" : "s")")
+                                        Text(L("\(s.photographs) photograph\(s.photographs == 1 ? "" : "s")"))
                                             .font(.system(size: 15)).foregroundStyle(.tertiary)
                                         Spacer()
-                                        Button("Take it back") { engine.choose(day: s.day, offset: nil) }
+                                        Button(L("Take it back")) { engine.choose(day: s.day, offset: nil) }
                                             .controlSize(.regular)
                                     }
                                 }
                             }
                         }
-                        Text("Your choices live in PhotoMerge's own catalog. Your photographs are untouched either way.")
+                        Text(L("Your choices live in PhotoMerge's own catalog. Your photographs are untouched either way."))
                             .font(.system(size: 15)).foregroundStyle(.secondary)
                     }
 
                     if !engine.placeRules.isEmpty {
-                        SectionLabel(text: "Your place rules")
+                        SectionLabel(text: L("Your place rules"))
                         Card {
                             VStack(alignment: .leading, spacing: D.Space.s) {
                                 ForEach(engine.placeRules, id: \.id) { rule in
@@ -779,17 +779,17 @@ struct TimelineView: View {
                                         Text(rule.label).font(.system(size: 18))
                                         Text(placeLabel(rule.lat, rule.lon)).font(.system(size: 15)).foregroundStyle(.tertiary)
                                         Spacer()
-                                        Button("Remove") { engine.deleteRule(rule.id) }
+                                        Button(L("Remove")) { engine.deleteRule(rule.id) }
                                             .controlSize(.regular).disabled(engine.progress.running)
                                     }
                                 }
-                                Text("Used only for photographs no evidence could place. Add one from any located photograph in Decisions.")
+                                Text(L("Used only for photographs no evidence could place. Add one from any located photograph in Decisions."))
                                     .font(.system(size: 15)).foregroundStyle(.secondary)
                             }
                         }
                     }
 
-                    SectionLabel(text: "How places were decided")
+                    SectionLabel(text: L("How places were decided"))
                     Card {
                         VStack(alignment: .leading, spacing: D.Space.s) {
                             ForEach(engine.placeBreakdown, id: \.0) { row in
@@ -802,7 +802,7 @@ struct TimelineView: View {
                         }
                     }
 
-                    Text("Anything not read straight off the photograph is shown in orange, here and everywhere else. A guess that looks like a measurement is worse than a gap.")
+                    Text(L("Anything not read straight off the photograph is shown in orange, here and everywhere else. A guess that looks like a measurement is worse than a gap."))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -828,19 +828,19 @@ struct ChecksSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
             HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: "Checks")
+                SectionLabel(text: L("Checks"))
                 if !engine.audit.isEmpty {
-                    Badge(text: "\(engine.audit.count) CONTRADICTIONS", color: D.attention)
+                    Badge(text: L("\(engine.audit.count) CONTRADICTIONS"), color: D.attention)
                 }
                 Spacer()
                 if engine.corrected > 0 {
-                    Text("\(engine.corrected) corrected by you").font(.system(size: 15)).foregroundStyle(D.keep)
-                    Button("Undo corrections") { engine.undoCorrections() }
+                    Text(L("\(engine.corrected) corrected by you")).font(.system(size: 15)).foregroundStyle(D.keep)
+                    Button(L("Undo corrections")) { engine.undoCorrections() }
                         .controlSize(.regular).disabled(engine.progress.running)
                 }
             }
             if !engine.audit.isEmpty {
-                Text("These photographs record a time zone that cannot be right: the clocks where they were taken showed another, or the photographs around them say otherwise. Two things could be wrong, and only you know which. **Correct** treats the moment as right and moves the clock shown — for a photo whose time was converted under the wrong zone. **Keep the clock** treats the clock as right and moves the moment — for a camera that showed local time while the import stamped its home zone; the times you see stay as they are. Look at a few before pressing either for a whole group. Your files are not changed; a clean library carries the correction.")
+                Text(LocalizedStringKey(L("These photographs record a time zone that cannot be right: the clocks where they were taken showed another, or the photographs around them say otherwise. Two things could be wrong, and only you know which. **Correct** treats the moment as right and moves the clock shown — for a photo whose time was converted under the wrong zone. **Keep the clock** treats the clock as right and moves the moment — for a camera that showed local time while the import stamped its home zone; the times you see stay as they are. Look at a few before pressing either for a whole group. Your files are not changed; a clean library carries the correction.")))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -849,20 +849,20 @@ struct ChecksSection: View {
                     VStack(alignment: .leading, spacing: D.Space.s) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(g.key).font(.system(size: 22, weight: .semibold, design: .monospaced))
-                            Text("\(g.rows.count) photograph\(g.rows.count == 1 ? "" : "s")")
+                            Text(L("\(g.rows.count) photograph\(g.rows.count == 1 ? "" : "s")"))
                                 .font(.system(size: 15)).foregroundStyle(.secondary)
                             Spacer()
-                            Button("Keep the clock") { engine.correct(g.rows, keepClock: true) }
+                            Button(L("Keep the clock")) { engine.correct(g.rows, keepClock: true) }
                                 .disabled(engine.progress.running)
-                                .help("The clock shown was right; only the zone was wrong. Sets \(g.rows[0].finding.expected) and leaves every time as it reads.")
-                            Button("Correct \(g.rows.count == 1 ? "it" : "all \(g.rows.count)")") { engine.correct(g.rows) }
+                                .help(L("The clock shown was right; only the zone was wrong. Sets \(g.rows[0].finding.expected) and leaves every time as it reads."))
+                            Button(g.rows.count == 1 ? L("Correct it") : L("Correct all \(g.rows.count)")) { engine.correct(g.rows) }
                                 .buttonStyle(.bigProminent).controlSize(.regular)
                                 .disabled(engine.progress.running)
-                                .help("The moment was right; the clock shown was not. Moves each clock to \(g.rows[0].finding.expected).")
+                                .help(L("The moment was right; the clock shown was not. Moves each clock to \(g.rows[0].finding.expected)."))
                         }
                         ForEach(g.rows.prefix(open == g.key ? g.rows.count : 2)) { AuditRowView(row: $0) }
                         if g.rows.count > 2 {
-                            Button(open == g.key ? "Show fewer" : "Review all \(g.rows.count) one by one") {
+                            Button(open == g.key ? L("Show fewer") : L("Review all \(g.rows.count) one by one")) {
                                 open = open == g.key ? nil : g.key
                             }
                             .buttonStyle(.link).font(.system(size: 15))
@@ -886,15 +886,15 @@ struct AuditRowView: View {
                     Image(systemName: "arrow.right").font(.system(size: 15)).foregroundStyle(.tertiary)
                     Text(pretty(row.after)).foregroundStyle(D.keep)
                     if row.before.prefix(10) != row.after.prefix(10) {
-                        Badge(text: "DIFFERENT DAY", color: D.attention)
+                        Badge(text: L("DIFFERENT DAY"), color: D.attention)
                     }
                 }
                 .font(.system(size: 21)).monospacedDigit()
                 Text(row.finding.note).font(.system(size: 15)).foregroundStyle(.tertiary)
             }
             Spacer()
-            Button("Why?") { engine.inspect(row.finding.clusterID) }.buttonStyle(.link).font(.system(size: 15))
-            Button("Correct") { engine.correct([row]) }.controlSize(.regular).disabled(engine.progress.running)
+            Button(L("Why?")) { engine.inspect(row.finding.clusterID) }.buttonStyle(.link).font(.system(size: 15))
+            Button(L("Correct")) { engine.correct([row]) }.controlSize(.regular).disabled(engine.progress.running)
         }
     }
 }
@@ -906,12 +906,12 @@ struct BallotsSection: View {
         VStack(alignment: .leading, spacing: D.Space.l) {
 
                         HStack(alignment: .firstTextBaseline) {
-                            SectionLabel(text: "Which time zone was each day?")
-                            Badge(text: engine.ballots.count == 1 ? "1 DAY" : "\(engine.ballots.count) DAYS",
+                            SectionLabel(text: L("Which time zone was each day?"))
+                            Badge(text: engine.ballots.count == 1 ? "1 DAY" : L("\(engine.ballots.count) DAYS"),
                                   color: D.attention)
                             Spacer()
                         }
-                        Text("These days carry a clock but no timezone, so their times cannot be ordered against photographs from anywhere else. The app will not guess one. Below is what each day's own evidence implies — choose, or leave it blank.")
+                        Text(L("These days carry a clock but no timezone, so their times cannot be ordered against photographs from anywhere else. The app will not guess one. Below is what each day's own evidence implies — choose, or leave it blank."))
                             .font(.system(size: 15)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(engine.ballots, id: \.day) { b in
@@ -937,16 +937,16 @@ struct BallotCard: View {
             VStack(alignment: .leading, spacing: D.Space.m) {
                 HStack(alignment: .firstTextBaseline, spacing: D.Space.s) {
                     Text(ballot.dateLabel).font(.system(size: 22, weight: .semibold))
-                    Text("\(ballot.photographs) photograph\(ballot.photographs == 1 ? "" : "s")")
+                    Text(L("\(ballot.photographs) photograph\(ballot.photographs == 1 ? "" : "s")"))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                     Spacer()
                     if b.indistinguishable {
-                        Badge(text: "UNSURE", color: D.attention)
+                        Badge(text: L("UNSURE"), color: D.attention)
                     }
                 }
 
                 if b.indistinguishable, b.ranked.count > 1 {
-                    Text("The evidence cannot separate \(b.ranked[0].offsetString) from \(b.ranked[1].offsetString). Both are offered; neither is recommended.")
+                    Text(L("The evidence cannot separate \(b.ranked[0].offsetString) from \(b.ranked[1].offsetString). Both are offered; neither is recommended."))
                         .font(.system(size: 15)).foregroundStyle(D.attention)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -968,7 +968,7 @@ struct BallotCard: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 16, weight: .semibold))
                             .rotationEffect(.degrees(showWorking ? 90 : 0))
-                        Text(showWorking ? "Evidence" : "What is this based on?")
+                        Text(showWorking ? L("Evidence") : L("What is this based on?"))
                             .font(.system(size: 15).weight(.medium))
                         Spacer()
                     }
@@ -984,7 +984,7 @@ struct BallotCard: View {
                                 .font(.system(size: 20)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text("Signals are scored separately and averaged with equal weight, never blended into one confident number. Back-tested on days whose zone is known: when this ballot commits to an answer it is right 97% of the time, and the truth is among the three offered 95% of the time.")
+                        Text(L("Signals are scored separately and averaged with equal weight, never blended into one confident number. Back-tested on days whose zone is known: when this ballot commits to an answer it is right 97% of the time, and the truth is among the three offered 95% of the time."))
                             .font(.system(size: 18)).foregroundStyle(.tertiary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
@@ -1022,7 +1022,7 @@ struct CandidateRow: View {
                     .font(.system(size: 18, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .frame(width: 34, alignment: .trailing)
-                Button("Use this", action: choose)
+                Button(L("Use this"), action: choose)
                     .controlSize(.regular)
                     .buttonStyle(leading ? AnyButtonStyle(.bigProminent)
                                          : AnyButtonStyle(.bigBordered))
@@ -1032,7 +1032,7 @@ struct CandidateRow: View {
             if showWorking, candidate.perSignal.count > 1 {
                 HStack(spacing: D.Space.m) {
                     ForEach(Array(candidate.perSignal.enumerated()), id: \.offset) { _, s in
-                        Text("\(s.0) \(String(format: "%.0f%%", s.1 * 100))")
+                        Text(L("\(s.0) \(String(format: "%.0f%%", s.1 * 100))"))
                             .font(.system(size: 16))
                             .foregroundStyle(.tertiary)
                     }
@@ -1065,7 +1065,7 @@ struct CoverageCard: View {
                 Ring(fraction: total > 0 ? Double(have) / Double(total) : 0)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 20, weight: .semibold))
-                    Text("\(have.formatted()) of \(total.formatted())")
+                    Text(L("\(have.formatted()) of \(total.formatted())"))
                         .font(.system(size: 16).monospacedDigit()).foregroundStyle(.secondary)
                     Text(note).font(.system(size: 15)).foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)

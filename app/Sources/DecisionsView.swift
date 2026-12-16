@@ -10,14 +10,14 @@ struct DecisionsView: View {
     var body: some View {
         if engine.stats.assets == 0 {
             EmptyState(icon: "questionmark.bubble",
-                       title: "Nothing to explain yet",
-                       message: "After an analysis, every photograph's date, timezone and place can be traced back to the evidence here.")
+                       title: L("Nothing to explain yet"),
+                       message: L("After an analysis, every photograph's date, timezone and place can be traced back to the evidence here."))
         } else {
             HSplitView {
                 VStack(spacing: 0) {
                     HStack(spacing: D.Space.s) {
-                        Picker("Show", selection: $engine.decisionFilter) {
-                            ForEach(Decisions.Filter.allCases) { f in Text(f.rawValue).tag(f) }
+                        Picker(L("Show"), selection: $engine.decisionFilter) {
+                            ForEach(Decisions.Filter.allCases) { f in Text(Ldyn(f.rawValue)).tag(f) }
                         }
                         .labelsHidden()
                         .frame(maxWidth: 170)
@@ -26,16 +26,16 @@ struct DecisionsView: View {
                             .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
                         Button { engine.exportFindings() } label: {
                             Image(systemName: "square.and.arrow.up")
-                                .accessibilityLabel("Export findings")
+                                .accessibilityLabel(L("Export findings"))
                         }
                         .buttonStyle(.borderless)
-                        .help("Export every photograph's findings as CSV or JSON (⌘E)")
+                        .help(L("Export every photograph's findings as CSV or JSON (⌘E)"))
                     }
                     .padding(.horizontal, D.Space.m).padding(.vertical, D.Space.s)
                     Divider()
                     if engine.decisionRows.isEmpty {
                         EmptyState(icon: "checkmark.circle",
-                                   title: "Nothing here",
+                                   title: L("Nothing here"),
                                    message: emptyMessage)
                     } else {
                         List(selection: $engine.decisionSelection) {
@@ -51,8 +51,8 @@ struct DecisionsView: View {
                         .id(id)
                         .frame(minWidth: 380, maxWidth: .infinity)
                 } else {
-                    EmptyState(icon: "sidebar.right", title: "Select a photograph",
-                               message: "See each fact about it, where it came from, and what every copy of it claims.")
+                    EmptyState(icon: "sidebar.right", title: L("Select a photograph"),
+                               message: L("See each fact about it, where it came from, and what every copy of it claims."))
                 }
             }
             .onAppear { engine.loadDecisions() }
@@ -62,14 +62,14 @@ struct DecisionsView: View {
 
     private var countLabel: String {
         let n = engine.decisionTotal, shown = engine.decisionRows.count
-        return n > shown ? "\(shown) of \(n)" : "\(n)"
+        return n > shown ? L("\(shown) of \(n)") : "\(n)"
     }
 
     private var emptyMessage: String {
         switch engine.decisionFilter {
-        case .inferred: return "Every date, timezone and place was read straight off a photograph."
-        case .chosen:   return "You haven't settled any timezones yourself."
-        default:        return "No photograph matches this filter."
+        case .inferred: return L("Every date, timezone and place was read straight off a photograph.")
+        case .chosen:   return L("You haven't settled any timezones yourself.")
+        default:        return L("No photograph matches this filter.")
         }
     }
 }
@@ -81,7 +81,7 @@ struct DecisionRow: View {
             Thumb(path: row.path, side: 40)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: D.Space.s) {
-                    Text(row.localTime.map(pretty) ?? "Undated")
+                    Text(row.localTime.map(pretty) ?? L("Undated"))
                         .font(.system(size: 22, weight: .medium)).monospacedDigit()
                     if row.copies > 1 { Badge(text: "×\(row.copies)") }
                 }
@@ -97,11 +97,11 @@ struct DecisionRow: View {
     /// Only what was worked out. What was read needs no flag.
     private var flags: [String] {
         var f: [String] = []
-        if row.timeSource.hasPrefix("mtime") { f.append("date") }
-        if row.zoneSource == "none" { f.append("no zone") }
-        else if row.zoneSource == "you chose it" { f.append("zone: you") }
-        else if row.zoneSource != "tag" { f.append("zone") }
-        if row.placeSource != "measured" && row.placeSource != "none" { f.append("place") }
+        if row.timeSource.hasPrefix("mtime") { f.append(L("date")) }
+        if row.zoneSource == "none" { f.append(L("no zone")) }
+        else if row.zoneSource == "you chose it" { f.append(L("zone: you")) }
+        else if row.zoneSource != "tag" { f.append(L("zone")) }
+        if row.placeSource != "measured" && row.placeSource != "none" { f.append(L("place")) }
         return f
     }
 }
@@ -120,18 +120,18 @@ struct DecisionDetail: View {
                             .font(.system(size: 26, weight: .semibold))
                             .lineLimit(2).truncationMode(.middle)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(asset.files.count == 1 ? "One file" : "\(asset.files.count) copies")
+                        Text(asset.files.count == 1 ? L("One file") : L("\(asset.files.count) copies"))
                             .font(.system(size: 18)).foregroundStyle(.secondary)
                         if let p = asset.canonical?.path {
                             Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) } label: {
-                                Label("Show in Finder", systemImage: "arrow.up.forward.square")
+                                Label(L("Show in Finder"), systemImage: "arrow.up.forward.square")
                             }
                             .buttonStyle(.link).font(.system(size: 15))
                         }
                     }
                 }
 
-                SectionLabel(text: "How each fact was decided")
+                SectionLabel(text: L("How each fact was decided"))
                 VStack(spacing: D.Space.s) {
                     ForEach(steps) { StepCard(step: $0) }
                 }
@@ -140,11 +140,11 @@ struct DecisionDetail: View {
                     RuleMaker(asset: asset)
                 }
 
-                SectionLabel(text: "What each copy claims")
+                SectionLabel(text: L("What each copy claims"))
                 VStack(spacing: D.Space.s) {
                     ForEach(asset.files) { ClaimCard(file: $0) }
                 }
-                Text("A dash means the file says nothing. PhotoMerge never fills a gap in the file itself — these are exactly the values it found.")
+                Text(L("A dash means the file says nothing. PhotoMerge never fills a gap in the file itself — these are exactly the values it found."))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -201,8 +201,8 @@ struct StepCard: View {
     }
     private var label: String {
         switch step.provenance {
-        case .read: return "READ"; case .inferred: return "ESTIMATED"
-        case .chosen: return "YOUR CHOICE"; case .unknown: return "UNKNOWN"
+        case .read: return L("READ"); case .inferred: return L("ESTIMATED")
+        case .chosen: return L("YOUR CHOICE"); case .unknown: return L("UNKNOWN")
         }
     }
     private var icon: String {
@@ -223,8 +223,8 @@ struct ClaimCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
             HStack(spacing: D.Space.s) {
-                if file.role == "canonical" { Badge(text: "KEEP", color: D.keep) }
-                if file.role == "companion" { Badge(text: "CLIP", color: .blue) }
+                if file.role == "canonical" { Badge(text: L("KEEP"), color: D.keep) }
+                if file.role == "companion" { Badge(text: L("CLIP"), color: .blue) }
                 Text(file.name)
                     .font(.system(size: 21, weight: .medium))
                     .lineLimit(1).truncationMode(.middle)
@@ -235,23 +235,23 @@ struct ClaimCard: View {
             }
             Grid(alignment: .leading, horizontalSpacing: D.Space.m, verticalSpacing: 4) {
                 GridRow {
-                    field("Captured", file.capturedAt.map(pretty))
-                    field("Offset", file.utcOffset)
+                    field(L("Captured"), file.capturedAt.map(pretty))
+                    field(L("Offset"), file.utcOffset)
                 }
                 GridRow {
-                    field("GPS", file.lat.map { prettyPlace($0, file.lon ?? 0) + (Gazetteer.describe($0, file.lon ?? 0).map { " · " + $0 } ?? "") })
-                    field("Camera", file.model)
+                    field(L("GPS"), file.lat.map { prettyPlace($0, file.lon ?? 0) + (Gazetteer.describe($0, file.lon ?? 0).map { " · " + $0 } ?? "") })
+                    field(L("Camera"), file.model)
                 }
                 if file.utcInstant != nil || file.nameClock != nil || file.sidecar != nil || file.album != nil {
                     GridRow {
-                        field("Instant", file.utcInstant.map {
+                        field(L("Instant"), file.utcInstant.map {
                             pretty(Resolver.wallClock($0, offset: 0)) + " UTC · " + (file.utcSource ?? "")
                         })
-                        field("Name", file.nameClock.map { pretty($0) + " · " + (file.nameRule ?? "") })
+                        field(L("Name"), file.nameClock.map { pretty($0) + " · " + (file.nameRule ?? "") })
                     }
                     GridRow {
-                        field("Sidecar", file.sidecar)
-                        field("Folder", file.album)
+                        field(L("Sidecar"), file.sidecar)
+                        field(L("Folder"), file.album)
                     }
                 }
             }
@@ -291,7 +291,7 @@ struct RuleMaker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
             Button { open.toggle() } label: {
-                Label("Use this place for photographs nothing else can place…", systemImage: "mappin.and.ellipse")
+                Label(L("Use this place for photographs nothing else can place…"), systemImage: "mappin.and.ellipse")
                     .font(.system(size: 15).weight(.medium))
             }
             .buttonStyle(.link)
@@ -299,22 +299,22 @@ struct RuleMaker: View {
                 Card {
                     VStack(alignment: .leading, spacing: D.Space.s) {
                         if let folder {
-                            Segments(selection: $byFolder, items: [(true, "Everything in “\(folder)”"), (false, "A range of days")])
+                            Segments(selection: $byFolder, items: [(true, L("Everything in “\(folder)”")), (false, L("A range of days"))])
                         }
                         if folder == nil || !byFolder {
                             HStack {
-                                DatePicker("From", selection: $from, displayedComponents: .date)
+                                DatePicker(L("From"), selection: $from, displayedComponents: .date)
                                 DatePicker("to", selection: $to, displayedComponents: .date)
                             }
                             .font(.system(size: 15))
                         }
-                        Text("Only photographs with no place from any evidence are affected — never one with its own GPS, a sidecar, or a nearby photo to go by. Remove the rule any time in Dates & places.")
+                        Text(L("Only photographs with no place from any evidence are affected — never one with its own GPS, a sidecar, or a nearby photo to go by. Remove the rule any time in Dates & places."))
                             .font(.system(size: 15)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Spacer()
-                            Button("Cancel") { open = false }.controlSize(.regular)
-                            Button("Add rule") {
+                            Button(L("Cancel")) { open = false }.controlSize(.regular)
+                            Button(L("Add rule")) {
                                 if let folder, byFolder {
                                     engine.addRule(from: asset, folder: folder, from: nil, to: nil)
                                 } else {

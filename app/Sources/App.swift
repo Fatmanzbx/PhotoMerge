@@ -31,7 +31,7 @@ struct PhotoMergeApp: App {
     @State private var welcome = false
 
     var body: some Scene {
-        WindowGroup("PhotoMerge") {
+        WindowGroup(L("PhotoMerge")) {
             ContentView()
                 .environmentObject(engine)
                 .frame(minWidth: 1000, minHeight: 680)
@@ -55,25 +55,25 @@ struct PhotoMergeApp: App {
         .commands {
             AppCommands(engine: engine)
             CommandGroup(replacing: .newItem) {}
-            CommandMenu("Analysis") {
-                Button("Analyse") { engine.analyse() }
+            CommandMenu(L("Analysis")) {
+                Button(L("Analyse")) { engine.analyse() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(engine.sources.isEmpty || engine.progress.running)
-                Button("Stop") { engine.cancel() }
+                Button(L("Stop")) { engine.cancel() }
                     .keyboardShortcut(".", modifiers: .command)
                     .disabled(!engine.progress.running)
             }
             CommandGroup(after: .saveItem) {
-                Button("Export Findings…") { engine.exportFindings() }
+                Button(L("Export Findings…")) { engine.exportFindings() }
                     .keyboardShortcut("e", modifiers: .command)
                     .disabled(engine.stats.assets == 0)
             }
             CommandGroup(after: .toolbar) {
-                Toggle("Advanced Tools", isOn: $engine.advanced)
+                Toggle(L("Advanced Tools"), isOn: $engine.advanced)
                     .keyboardShortcut("a", modifiers: [.command, .option])
                 Divider()
                 ForEach(Array(Tab.allCases.enumerated()), id: \.element) { i, t in
-                    Button(t.rawValue) { engine.advanced = true; engine.tab = t }
+                    Button(Ldyn(t.rawValue)) { engine.advanced = true; engine.tab = t }
                         .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 }
             }
@@ -81,12 +81,12 @@ struct PhotoMergeApp: App {
             // it keeps its own ⌘Z, as everywhere on the Mac.
             CommandGroup(replacing: .undoRedo) {
                 let _ = engine.undoTick
-                Button(engine.undoManager.canUndo ? "Undo \(engine.undoManager.undoActionName)" : "Undo") {
+                Button(engine.undoManager.canUndo ? L("Undo \(engine.undoManager.undoActionName)") : L("Undo")) {
                     if let t = NSApp.keyWindow?.firstResponder as? NSTextView { t.undoManager?.undo() }
                     else { engine.undoManager.undo() }
                 }
                 .keyboardShortcut("z", modifiers: .command)
-                Button(engine.undoManager.canRedo ? "Redo \(engine.undoManager.redoActionName)" : "Redo") {
+                Button(engine.undoManager.canRedo ? L("Redo \(engine.undoManager.redoActionName)") : L("Redo")) {
                     if let t = NSApp.keyWindow?.firstResponder as? NSTextView { t.undoManager?.redo() }
                     else { engine.undoManager.redo() }
                 }
@@ -101,16 +101,31 @@ struct AppCommands: Commands {
     @ObservedObject var engine: Engine
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About PhotoMerge") {
+            Button(L("About PhotoMerge")) {
                 let credits = NSAttributedString(string:
-                    "Tidies photo collections on your Mac — offline.\n\nPlace names: GeoNames, CC BY 4.0.\nMetadata: ExifTool by Phil Harvey.",
+                    L("Tidies photo collections on your Mac — offline.\n\nPlace names: GeoNames, CC BY 4.0.\nMetadata: ExifTool by Phil Harvey."),
                     attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
                 NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
                 NSApp.activate(ignoringOtherApps: true)
             }
         }
+        // Named in both languages, so it can be found from either
+        CommandGroup(after: .appSettings) {
+            Menu("Language · 语言") {
+                ForEach(Lang.Choice.allCases, id: \.self) { c in
+                    Toggle(isOn: Binding(get: { Lang.choice == c },
+                                         set: { if $0 { Lang.switchTo(c, busy: engine.progress.running) } })) {
+                        switch c {
+                        case .system: Text(L("Same as the Mac"))
+                        case .en: Text(verbatim: "English")
+                        case .zhHans: Text(verbatim: "简体中文")
+                        }
+                    }
+                }
+            }
+        }
         CommandGroup(replacing: .help) {
-            Button("PhotoMerge Help") { HelpController.shared.show() }
+            Button(L("PhotoMerge Help")) { HelpController.shared.show() }
                 .keyboardShortcut("?", modifiers: .command)
         }
     }
@@ -154,11 +169,11 @@ struct CatalogTroubleView: View {
     @EnvironmentObject var engine: Engine
     let url: URL, why: String
     var body: some View {
-        EmptyState(icon: "externaldrive.badge.exclamationmark", title: "PhotoMerge's records could not be opened",
-                   message: "The file that holds what the app read and what you decided (\(url.lastPathComponent)) would not open: \(why). Your photos are not affected. You can put the file aside and start again — the folders you added are read afresh, and choices made so far are lost.") {
+        EmptyState(icon: "externaldrive.badge.exclamationmark", title: L("PhotoMerge's records could not be opened"),
+                   message: L("The file that holds what the app read and what you decided (\(url.lastPathComponent)) would not open: \(why). Your photos are not affected. You can put the file aside and start again — the folders you added are read afresh, and choices made so far are lost.")) {
             HStack {
-                Button("Show the file") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                Button("Put it aside and start again") { engine.startFreshCatalog() }.buttonStyle(.bigProminent)
+                Button(L("Show the file")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button(L("Put it aside and start again")) { engine.startFreshCatalog() }.buttonStyle(.bigProminent)
             }
         }
         .padding(D.Space.xl).background(D.canvas)
@@ -176,7 +191,7 @@ struct AdvancedView: View {
                         NavigationLink(value: t) {
                             Label {
                                 HStack {
-                                    Text(t.rawValue)
+                                    Text(Ldyn(t.rawValue))
                                     Spacer()
                                     if let c = count(for: t) {
                                         Text("\(c)")
@@ -234,12 +249,12 @@ struct BackToSteps: View {
     var body: some View {
         VStack(spacing: D.Space.s) {
             Button { engine.advanced = false } label: {
-                Label("Back to steps", systemImage: "arrow.uturn.backward")
+                Label(L("Back to steps"), systemImage: "arrow.uturn.backward")
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bigProminent)
-            .help("Return to Add photos → Duplicates → Time & place → Save (⌥⌘A). These panes show every detail; nothing here is lost.")
+            .help(L("Return to Add photos → Duplicates → Time & place → Save (⌥⌘A). These panes show every detail; nothing here is lost."))
             // No caption: wrapping text in a sidebar inset is measured at zero width
             // and its height pushed the whole window's content off the top.
         }
@@ -254,9 +269,9 @@ struct SidebarFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Divider().padding(.bottom, D.Space.xs)
-            Label("Read-only until you save", systemImage: "lock.shield")
+            Label(L("Read-only until you save"), systemImage: "lock.shield")
                 .font(.system(size: 15)).foregroundStyle(.secondary)
-            Text("Reviewing touches no file")
+            Text(L("Reviewing touches no file"))
                 .font(.system(size: 15)).foregroundStyle(.tertiary)
         }
         .padding(.horizontal, D.Space.m)
@@ -274,32 +289,32 @@ struct Scoreboard: View {
         let s = engine.stats
         HStack(alignment: .top, spacing: 0) {
             group {
-                Metric(value: s.files.formatted(), label: "files")
-                Metric(value: s.assets.formatted(), label: s.assets == 1 ? "photograph" : "photographs")
+                Metric(value: s.files.formatted(), label: L("files"))
+                Metric(value: s.assets.formatted(), label: s.assets == 1 ? L("photograph") : L("photographs"))
             }
             sep
             group {
-                Metric(value: s.duplicates.formatted(), label: "duplicates",
+                Metric(value: s.duplicates.formatted(), label: L("duplicates"),
                        tint: s.duplicates > 0 ? D.attention : nil,
-                       help: "Extra copies of a photograph you already have")
-                Metric(value: byteString(s.wastedBytes), label: "recoverable",
+                       help: L("Extra copies of a photograph you already have"))
+                Metric(value: byteString(s.wastedBytes), label: L("recoverable"),
                        tint: s.wastedBytes > 0 ? D.attention : nil)
             }
             sep
             group {
-                Metric(value: "\(s.pctDated)%", label: "dated",
+                Metric(value: "\(s.pctDated)%", label: L("dated"),
                        fraction: Double(s.pctDated) / 100)
-                Metric(value: "\(s.pctZoned)%", label: "zone",
+                Metric(value: "\(s.pctZoned)%", label: L("zone"),
                        fraction: Double(s.pctZoned) / 100)
-                Metric(value: "\(s.pctLocated)%", label: "place",
+                Metric(value: "\(s.pctLocated)%", label: L("place"),
                        fraction: Double(s.pctLocated) / 100)
             }
             if s.inferredPlace + s.guessedTime > 0 {
                 sep
                 group {
-                    Metric(value: "\(s.inferredPlace + s.guessedTime)", label: "estimated",
+                    Metric(value: "\(s.inferredPlace + s.guessedTime)", label: L("estimated"),
                            tint: D.attention,
-                           help: "\(s.inferredPlace) places and \(s.guessedTime) dates the app worked out rather than read")
+                           help: L("\(s.inferredPlace) places and \(s.guessedTime) dates the app worked out rather than read"))
                 }
             }
             Spacer(minLength: 0)
@@ -335,14 +350,14 @@ struct StatusBar: View {
                 if p.total > 0 {
                     ProgressView(value: p.fraction)
                         .frame(width: 160)
-                    Text("\(p.done) of \(p.total)")
+                    Text(L("\(p.done) of \(p.total)"))
                         .font(.system(size: 15)).monospacedDigit().foregroundStyle(.secondary)
                 } else if p.done > 0 {
-                    Text("\(p.done) files")
+                    Text(L("\(p.done) files"))
                         .font(.system(size: 15)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Stop", role: .destructive) { engine.cancel() }
+                Button(L("Stop"), role: .destructive) { engine.cancel() }
                     .controlSize(.regular)
             } else {
                 Image(systemName: engine.notice != nil ? "square.and.arrow.up"
@@ -351,15 +366,15 @@ struct StatusBar: View {
                                      ? AnyShapeStyle(D.keep) : AnyShapeStyle(.tertiary))
                     .font(.system(size: 15))
                 Text(engine.notice ?? (p.stage == "done"
-                     ? "Finished. Nothing was written — every file is exactly as you left it."
+                     ? L("Finished. Nothing was written — every file is exactly as you left it.")
                      : p.stage == "cancelled"
-                     ? "Stopped. Everything read so far is kept — Analyse (⌘R) reads only the rest."
+                     ? L("Stopped. Everything read so far is kept — Analyse (⌘R) reads only the rest.")
                      : p.stage == "written"
-                     ? "Finished. Every file written was read back and verified."
-                     : "Reading and reviewing change no file. Saving does only what you choose there."))
+                     ? L("Finished. Every file written was read back and verified.")
+                     : L("Reading and reviewing change no file. Saving does only what you choose there.")))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                 Spacer()
-                Text("\(engine.workerCount) cores")
+                Text(L("\(engine.workerCount) cores"))
                     .font(.system(size: 18)).foregroundStyle(.quaternary)
             }
         }
@@ -370,13 +385,13 @@ struct StatusBar: View {
 
     private func stageLabel(_ s: String) -> String {
         switch s {
-        case "scanning":  return "Looking for files"
-        case "reading":   return "Reading photographs"
-        case "grouping":  return "Finding duplicates"
-        case "resolving": return "Working out dates and places"
-        case "stopping":  return "Stopping after the current batch…"
-        case "writing":   return "Writing and verifying the merged copy"
-        case "moving":    return "Moving into the clean library, checking each file"
+        case "scanning":  return L("Looking for files")
+        case "reading":   return L("Reading photographs")
+        case "grouping":  return L("Finding duplicates")
+        case "resolving": return L("Working out dates and places")
+        case "stopping":  return L("Stopping after the current batch…")
+        case "writing":   return L("Writing and verifying the merged copy")
+        case "moving":    return L("Moving into the clean library, checking each file")
         default:          return s.capitalized
         }
     }

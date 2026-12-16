@@ -8,8 +8,8 @@ struct DialsView: View {
 
     var body: some View {
         if engine.stats.assets == 0 {
-            EmptyState(icon: "slider.horizontal.3", title: "Nothing to tune yet",
-                       message: "Once a folder is analysed, each dial here previews its effect on your photographs before you apply it.")
+            EmptyState(icon: "slider.horizontal.3", title: L("Nothing to tune yet"),
+                       message: L("Once a folder is analysed, each dial here previews its effect on your photographs before you apply it."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: D.Space.l) {
@@ -25,11 +25,11 @@ struct DialsView: View {
 
     private var machine: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
-            SectionLabel(text: "This machine")
+            SectionLabel(text: L("This machine"))
             Card {
                 VStack(alignment: .leading, spacing: D.Space.xs) {
-                    LabeledContent("Workers", value: "\(engine.workerCount) performance cores")
-                    Text("Measured on this hardware: using every logical core is about 7% slower than using the performance cores alone.")
+                    LabeledContent(L("Workers"), value: L("\(engine.workerCount) performance cores"))
+                    Text(L("Measured on this hardware: using every logical core is about 7% slower than using the performance cores alone."))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -50,14 +50,14 @@ struct MatchingDial: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
-            if showLabel { SectionLabel(text: "Matching duplicates") }
+            if showLabel { SectionLabel(text: L("Matching duplicates")) }
             Card {
                 VStack(alignment: .leading, spacing: D.Space.m) {
-                    Text("How similar two stills must look before the pixels are compared")
+                    Text(L("How similar two stills must look before the pixels are compared"))
                         .font(.system(size: 22, weight: .semibold))
-                    Segments(selection: $radius, items: [(0, "Identical"), (2, "Tight"), (4, "Recommended"), (6, "Loose"), (8, "Very loose")])
+                    Segments(selection: $radius, items: [(0, L("Identical")), (2, L("Tight")), (4, L("Recommended")), (6, L("Loose")), (8, L("Very loose"))])
 
-                    Text("A **recall** dial, not a safety dial: every candidate is still checked for a shared capture instant and against the pixels, so widening it finds more without merging more wrongly. Videos are matched separately and are unaffected.")
+                    Text(LocalizedStringKey(L("A **recall** dial, not a safety dial: every candidate is still checked for a shared capture instant and against the pixels, so widening it finds more without merging more wrongly. Videos are matched separately and are unaffected.")))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -67,14 +67,14 @@ struct MatchingDial: View {
                     } else {
                         HStack(spacing: D.Space.s) {
                             ProgressView().controlSize(.regular)
-                            Text("Trying every setting on your photographs…")
+                            Text(L("Trying every setting on your photographs…"))
                                 .font(.system(size: 15)).foregroundStyle(.secondary)
                         }
                     }
 
                     HStack {
                         Spacer()
-                        Button(radius == engine.radius ? "Applied" : "Apply and regroup") {
+                        Button(radius == engine.radius ? L("Applied") : L("Apply and regroup")) {
                             engine.applyRadius(radius)
                         }
                         .buttonStyle(.bigProminent)
@@ -88,12 +88,12 @@ struct MatchingDial: View {
 
     @ViewBuilder private func samples(_ pairs: [Clusterer.Pair]) -> some View {
         if pairs.isEmpty {
-            Text(radius == 0 ? "At this setting only byte- or pixel-identical files are merged."
-                             : "Nothing at this setting is merged or put to you by perceptual distance.")
+            Text(radius == 0 ? L("At this setting only byte- or pixel-identical files are merged.")
+                             : L("Nothing at this setting is merged or put to you by perceptual distance."))
                 .font(.system(size: 15)).foregroundStyle(.tertiary)
         } else {
             VStack(alignment: .leading, spacing: D.Space.s) {
-                Text("Samples — the closest calls first. Check these before trusting the setting.")
+                Text(L("Samples — the closest calls first. Check these before trusting the setting."))
                     .font(.system(size: 15).weight(.medium)).foregroundStyle(.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: D.Space.m) {
@@ -119,23 +119,23 @@ struct PlaceDials: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: D.Space.s) {
-            if showLabel { SectionLabel(text: "Places") }
+            if showLabel { SectionLabel(text: L("Places")) }
             Card {
                 VStack(alignment: .leading, spacing: D.Space.m) {
-                    DialSlider(title: "Same day, same place",
-                               detail: "A photograph without GPS takes the day's location when every fix that day lies within",
+                    DialSlider(title: L("Same day, same place"),
+                               detail: L("A photograph without GPS takes the day's location when every fix that day lies within"),
                                value: $engine.draftParams.dayRadiusKM, range: 5...100, step: 5,
                                unit: "km", applied: engine.params.dayRadiusKM)
                     Divider()
-                    DialSlider(title: "Borrow a nearby fix",
-                               detail: "Otherwise it takes the position of the closest photograph with GPS, if that was taken within",
+                    DialSlider(title: L("Borrow a nearby fix"),
+                               detail: L("Otherwise it takes the position of the closest photograph with GPS, if that was taken within"),
                                value: $engine.draftParams.travelMinutes, range: 0...240, step: 15,
-                               unit: "min", applied: engine.params.travelMinutes)
+                               unit: L("min"), applied: engine.params.travelMinutes)
 
                     if let pr = engine.placePreview {
                         PlaceSummary(result: pr, now: engine.stats.located, total: engine.stats.assets)
                         if !pr.changes.isEmpty {
-                            Text("What would change — places gained on the thinnest evidence first.")
+                            Text(L("What would change — places gained on the thinnest evidence first."))
                                 .font(.system(size: 15).weight(.medium)).foregroundStyle(.secondary)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: D.Space.m) {
@@ -146,10 +146,10 @@ struct PlaceDials: View {
                     }
 
                     HStack {
-                        Button("Defaults") { engine.draftParams = Resolver.Params() }
+                        Button(L("Defaults")) { engine.draftParams = Resolver.Params() }
                             .disabled(engine.draftParams == Resolver.Params())
                         Spacer()
-                        Button(engine.draftParams == engine.params ? "Applied" : "Apply") {
+                        Button(engine.draftParams == engine.params ? L("Applied") : L("Apply")) {
                             engine.applyPlaces()
                         }
                         .buttonStyle(.bigProminent)
@@ -173,16 +173,16 @@ struct RadiusTable: View {
     var body: some View {
         Grid(alignment: .trailing, horizontalSpacing: D.Space.l, verticalSpacing: 6) {
             GridRow {
-                Text("Setting").gridColumnAlignment(.leading)
-                Text("Photos merged"); Text("Asked you"); Text("Look-alikes rejected")
-                Text("Burst frames kept apart"); Text("Longest chain")
+                Text(L("Setting")).gridColumnAlignment(.leading)
+                Text(L("Photos merged")); Text(L("Asked you")); Text(L("Look-alikes rejected"))
+                Text(L("Burst frames kept apart")); Text(L("Longest chain"))
             }
             .font(.system(size: 18, weight: .semibold)).foregroundStyle(.tertiary)
             ForEach(rows) { r in
                 GridRow {
                     HStack(spacing: 4) {
                         Text(label(r.radius))
-                        if r.radius == applied { Badge(text: "APPLIED", color: D.keep) }
+                        if r.radius == applied { Badge(text: L("APPLIED"), color: D.keep) }
                     }
                     .gridColumnAlignment(.leading)
                     Text("\(r.duplicates)")
@@ -199,13 +199,13 @@ struct RadiusTable: View {
         .padding(D.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: D.Radius.small))
-        .help("A longest chain that stays flat as the setting widens means every merge is still being checked. If it climbed, something would have stopped checking.")
+        .help(L("A longest chain that stays flat as the setting widens means every merge is still being checked. If it climbed, something would have stopped checking."))
     }
 
     private func label(_ r: Int) -> String {
         switch r {
-        case 0: return "Identical"; case 2: return "Tight"; case 4: return "Recommended"
-        case 6: return "Loose"; default: return "Very loose"
+        case 0: return L("Identical"); case 2: return L("Tight"); case 4: return L("Recommended")
+        case 6: return L("Loose"); default: return L("Very loose")
         }
     }
 }
@@ -221,7 +221,7 @@ struct SamplePair: View {
                 Thumb(path: engine.path(file: pair.b), side: 76)
             }
             HStack(spacing: 4) {
-                Badge(text: pair.outcome == .merged ? "MERGED" : "ASKED YOU",
+                Badge(text: pair.outcome == .merged ? L("MERGED") : L("ASKED YOU"),
                       color: pair.outcome == .merged ? D.keep : D.attention)
                 if let hi = pair.maeHi {
                     Text(String(format: "diff %.1f", hi))
@@ -243,11 +243,11 @@ struct DialSlider: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.system(size: 22, weight: .semibold))
                 Spacer()
-                Text("\(Int(value)) \(unit)")
+                Text(L("\(Int(value)) \(unit)"))
                     .font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(value == applied ? .primary : D.attention)
                 if value != applied {
-                    Text("was \(Int(applied))").font(.system(size: 15)).foregroundStyle(.tertiary)
+                    Text(L("was \(Int(applied))")).font(.system(size: 15)).foregroundStyle(.tertiary)
                 }
             }
             Text(detail + " \(Int(value)) \(unit).")
@@ -273,7 +273,7 @@ struct PlaceSummary: View {
             Metric(value: "\(moved)", label: "moved", tint: moved > 0 ? D.attention : nil)
             Spacer()
             if result.changes.isEmpty {
-                Text("No photograph's place would change.")
+                Text(L("No photograph's place would change."))
                     .font(.system(size: 15)).foregroundStyle(.tertiary)
             }
         }
@@ -297,6 +297,6 @@ struct PlaceSample: View {
                 .lineLimit(1).frame(width: 96, alignment: .leading)
         }
         .onTapGesture { engine.inspect(change.clusterID) }
-        .help("Open in Decisions")
+        .help(L("Open in Decisions"))
     }
 }

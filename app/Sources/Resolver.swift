@@ -250,6 +250,7 @@ enum Resolver {
         let y = m <= 2 ? y0 + 1 : y0
         let months = ["", "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
         z = 0
+        if Lang.chinese { return "\(y)年\(m)月\(d)日" }
         return "\(d) \(months[max(1, min(12, m))]) \(y)"
     }
 

@@ -210,17 +210,17 @@ enum Act {
         var description: String {
             switch self {
             case .otherLibrary(let r):
-                return "This catalog already keeps track of a clean library in \((r as NSString).lastPathComponent). Starting another here stops tracking that one: its files stay, but it can no longer be continued or removed from here."
+                return L("This catalog already keeps track of a clean library in \((r as NSString).lastPathComponent). Starting another here stops tracking that one: its files stay, but it can no longer be continued or removed from here.")
             case .noSpaceToMove(let need, let free, let viaTrash):
-                return "Not enough space even to move: this needs about \(byteString(need)) free and there is \(byteString(free))."
-                     + (viaTrash ? " Originals sent to the Trash keep their space until it is emptied — empty the Trash, or choose to remove originals once their copy is verified." : " Free some space and try again; nothing has been changed.")
+                return L("Not enough space even to move: this needs about \(byteString(need)) free and there is \(byteString(free)).")
+                     + (viaTrash ? L(" Originals sent to the Trash keep their space until it is emptied — empty the Trash, or choose to remove originals once their copy is verified.") : L(" Free some space and try again; nothing has been changed."))
             case .noSpace(let need, let free):
-                return "Not enough space: this needs about \(byteString(need)) and the destination has "
-                     + "\(byteString(free)) free. Choose a larger drive; nothing has been written."
-            case .insideSource(let s): return "The destination is inside a source (\(s)). The copy would be read back as more photographs."
-            case .containsSource(let s): return "A source (\(s)) is inside the destination. Choose an empty folder elsewhere."
-            case .noWriter: return "exiftool is missing, so dates and places cannot be written losslessly."
-            case .notEmpty(let r): return "\((r as NSString).lastPathComponent) already has files in it that PhotoMerge did not write. Choose an empty folder, so the library stays one file per photograph."
+                return L("Not enough space: this needs about \(byteString(need)) and the destination has ")
+                     + L("\(byteString(free)) free. Choose a larger drive; nothing has been written.")
+            case .insideSource(let s): return L("The destination is inside a source (\(s)). The copy would be read back as more photographs.")
+            case .containsSource(let s): return L("A source (\(s)) is inside the destination. Choose an empty folder elsewhere.")
+            case .noWriter: return L("exiftool is missing, so dates and places cannot be written losslessly.")
+            case .notEmpty(let r): return L("\((r as NSString).lastPathComponent) already has files in it that PhotoMerge did not write. Choose an empty folder, so the library stays one file per photograph.")
             }
         }
     }
@@ -847,11 +847,11 @@ enum Act {
                     }
                     return dest
                 }
-                guard fm.fileExists(atPath: j.source) else { fail("the source file is gone"); continue }
+                guard fm.fileExists(atPath: j.source) else { fail(L("the source file is gone")); continue }
                 do {
                     try fm.createDirectory(atPath: (final as NSString).deletingLastPathComponent,
                                            withIntermediateDirectories: true)
-                } catch { fail("could not create its folder: \(error.localizedDescription)"); continue }
+                } catch { fail(L("could not create its folder: \(error.localizedDescription)")); continue }
                 let t = j.tags(options)
                 let mayLeave = mode.move && !Tidy.isInsidePhotosLibrary(j.source)
 
@@ -860,7 +860,7 @@ enum Act {
                 // is refused and the file takes the copy path below.
                 if mayLeave, t.isEmpty {
                     guard let own = Extractor.shaOfFile(j.source), own == j.sha else {
-                        fail("it has changed since it was read"); continue
+                        fail(L("it has changed since it was read")); continue
                     }
                     var renamed = false, crossDisk = false, problem: String? = nil
                     for _ in 0..<50 {
@@ -883,7 +883,7 @@ enum Act {
                         lock.lock(); report.moved += 1; let d = report.written + report.moved + report.failed; lock.unlock()
                         progress(d, jobs.count); continue
                     }
-                    guard crossDisk else { fail("could not be moved: \(problem ?? "no free name")"); continue }
+                    guard crossDisk else { fail(L("could not be moved: \(problem ?? "no free name")")); continue }
                     record(c, j.fileID, state: "planned")
                 }
 
@@ -893,27 +893,27 @@ enum Act {
                     // wrote: left in place, exiftool refuses to write this file again
                     try? fm.removeItem(atPath: partial + "_exiftool_tmp")
                     try fm.copyItem(atPath: j.source, toPath: partial)  // an APFS clone when it can be
-                } catch { fail("could not copy: \(error.localizedDescription)"); continue }
+                } catch { fail(L("could not copy: \(error.localizedDescription)")); continue }
 
                 if !t.isEmpty {
-                    guard let et else { fail("exiftool did not start"); continue }
+                    guard let et else { fail(L("exiftool did not start")); continue }
                     do { try et.write(partial, t, extra: j.isVideo ? ["-api", "QuickTimeUTC=1"] : []) }
-                    catch { fail("writing metadata failed: \(error)"); continue }
+                    catch { fail(L("writing metadata failed: \(error)")); continue }
                 }
 
                 // verify against the same definition of identity the grouping used
                 guard let back = Extractor.extract(URL(fileURLWithPath: partial), isImage: !j.isVideo) else {
-                    fail("the written file cannot be read back"); continue
+                    fail(L("the written file cannot be read back")); continue
                 }
                 if t.isEmpty {
-                    guard back.sha256 == j.sha else { fail("the copy differs from the original"); continue }
+                    guard back.sha256 == j.sha else { fail(L("the copy differs from the original")); continue }
                 } else if j.isVideo {
                     guard let d0 = j.duration, let d1 = back.duration, abs(d0 - d1) < 0.05,
-                          back.frames == j.frames else { fail("the written video's frames differ"); continue }
+                          back.frames == j.frames else { fail(L("the written video's frames differ")); continue }
                 } else {
-                    guard back.pixelHash == j.pixel else { fail("the written image's pixels differ"); continue }
+                    guard back.pixelHash == j.pixel else { fail(L("the written image's pixels differ")); continue }
                     if let want = t["EXIF:DateTimeOriginal"], back.capturedAt != want {
-                        fail("the date did not take: read back \(back.capturedAt ?? "nothing")"); continue
+                        fail(L("the date did not take: read back \(back.capturedAt ?? "nothing")")); continue
                     }
                 }
                 if let instant = j.instant {
@@ -923,7 +923,7 @@ enum Act {
                 let rel = String(dest.dropFirst(root.count + 1))
                 record(c, j.fileID, state: "committing", target: rel, sha: back.sha256)
                 do { try fm.moveItem(atPath: partial, toPath: dest) }
-                catch { fail("could not move into place: \(error.localizedDescription)"); continue }
+                catch { fail(L("could not move into place: \(error.localizedDescription)")); continue }
                 Crash.point("act.moved")
                 record(c, j.fileID, state: "verified", target: rel, sha: back.sha256)
 
@@ -966,7 +966,7 @@ enum Act {
     }
 
     /// Where look-alikes go when the person has not said to remove them.
-    static func parkFolder(_ root: String) -> String { root + " look-alikes to check" }
+    static func parkFolder(_ root: String) -> String { root + " look-alikes to check" }   // i18n: keep
 
     /// A move without "also remove look-alikes" still has to empty the folders it is
     /// moving out of: left there, a look-alike loses its kept copy at the next

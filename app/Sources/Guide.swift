@@ -12,8 +12,8 @@ enum Guide {
         var id: Int { rawValue }
         var title: String {
             switch self {
-            case .add: return "Add photos"; case .duplicates: return "Duplicates"
-            case .places: return "Time & place"; case .save: return "Save"
+            case .add: return L("Add photos"); case .duplicates: return L("Duplicates")
+            case .places: return L("Time & place"); case .save: return L("Save")
             }
         }
     }
@@ -42,46 +42,46 @@ enum Guide {
     }
 
     static func cards(_ i: Inputs) -> [Card] {
-        func s(_ n: Int, _ one: String, _ many: String) -> String { "\(n.formatted()) \(n == 1 ? one : many)" }
+        func s(_ n: Int, _ one: String, _ many: String) -> String { L("\(n.formatted()) \(n == 1 ? one : many)") }
         var out: [Card] = []
         if i.unavailableSources > 0 {
-            out.append(Card(kind: .unavailable, title: s(i.unavailableSources, "folder can't be found", "folders can't be found"),
-                            detail: "An unplugged drive, or a folder that moved. Nothing from it is forgotten; plug it back in and analyse again.",
+            out.append(Card(kind: .unavailable, title: s(i.unavailableSources, L("folder can't be found"), L("folders can't be found")),
+                            detail: L("An unplugged drive, or a folder that moved. Nothing from it is forgotten; plug it back in and analyse again."),
                             action: "OK", secondary: nil, signature: "\(i.unavailableSources)"))
         }
         if i.wrongZones > 0 {
-            out.append(Card(kind: .wrongTime, title: s(i.wrongZones, "photo shows the wrong time", "photos show the wrong time"),
-                            detail: "Their time zone contradicts where and when they were taken"
-                                + (i.wrongZoneDays > 0 ? " — \(i.wrongZoneDays) of them land on the wrong day" : "")
-                                + ". Correcting keeps the moment they were taken and fixes the clock.",
-                            action: "Correct all", secondary: "Show me", signature: "\(i.wrongZones)"))
+            out.append(Card(kind: .wrongTime, title: s(i.wrongZones, L("photo shows the wrong time"), L("photos show the wrong time")),
+                            detail: L("Their time zone contradicts where and when they were taken")
+                                + (i.wrongZoneDays > 0 ? L(" — \(i.wrongZoneDays) of them land on the wrong day") : "")
+                                + L(". Correcting keeps the moment they were taken and fixes the clock."),
+                            action: L("Correct all"), secondary: L("Show me"), signature: "\(i.wrongZones)"))
         }
         if i.duplicates > 0 {
-            out.append(Card(kind: .duplicates, title: s(i.duplicates, "duplicate copy found", "duplicate copies found"),
-                            detail: "The best copy of each photo is kept. The extra copies take \(byteString(i.wastedBytes)).",
-                            action: "Looks right", secondary: "Show me", signature: "\(i.duplicates):\(i.wastedBytes)"))
+            out.append(Card(kind: .duplicates, title: s(i.duplicates, L("duplicate copy found"), L("duplicate copies found")),
+                            detail: L("The best copy of each photo is kept. The extra copies take \(byteString(i.wastedBytes))."),
+                            action: L("Looks right"), secondary: L("Show me"), signature: "\(i.duplicates):\(i.wastedBytes)"))
         }
         if i.editedCopies > 0 {
-            out.append(Card(kind: .edited, title: s(i.editedCopies, "edited copy", "edited copies"),
-                            detail: "The same shot, but cropped, filtered or brightened. Keep both, or treat them as one photo? Your call — nothing is merged without you.",
-                            action: "Decide…", secondary: "Keep them all", signature: "\(i.editedCopies)"))
+            out.append(Card(kind: .edited, title: s(i.editedCopies, L("edited copy"), L("edited copies")),
+                            detail: L("The same shot, but cropped, filtered or brightened. Keep both, or treat them as one photo? Your call — nothing is merged without you."),
+                            action: L("Decide…"), secondary: L("Keep them all"), signature: "\(i.editedCopies)"))
         }
         if i.unclearDays > 0 {
-            out.append(Card(kind: .unclearDay, title: s(i.unclearDays, "day's time zone is unclear", "days' time zones are unclear"),
-                            detail: "Photos from these days record a clock but not where in the world it was. The app suggests the likeliest zones; you choose.",
-                            action: "Decide…", secondary: "Leave them", signature: "\(i.unclearDays)"))
+            out.append(Card(kind: .unclearDay, title: s(i.unclearDays, L("day's time zone is unclear"), L("days' time zones are unclear")),
+                            detail: L("Photos from these days record a clock but not where in the world it was. The app suggests the likeliest zones; you choose."),
+                            action: L("Decide…"), secondary: L("Leave them"), signature: "\(i.unclearDays)"))
         }
         if i.missingEither > 0 {
-            let parts = [i.missingDate > 0 ? s(i.missingDate, "without a date", "without a date") : nil,
-                         i.missingPlace > 0 ? s(i.missingPlace, "without a place", "without a place") : nil]
+            let parts = [i.missingDate > 0 ? s(i.missingDate, L("without a date"), L("without a date")) : nil,
+                         i.missingPlace > 0 ? s(i.missingPlace, L("without a place"), L("without a place")) : nil]
                 .compactMap { $0 }.joined(separator: ", ")
-            out.append(Card(kind: .missing, title: s(i.missingEither, "photo is missing a date or place", "photos are missing a date or place"),
-                            detail: "\(parts). Nothing inside them says, and nothing nearby could fill it in. Add the day and place yourself, many at once — or leave them.",
-                            action: "Fill in…", secondary: "Leave them", signature: "\(i.missingEither)"))
+            out.append(Card(kind: .missing, title: s(i.missingEither, L("photo is missing a date or place"), L("photos are missing a date or place")),
+                            detail: L("\(parts). Nothing inside them says, and nothing nearby could fill it in. Add the day and place yourself, many at once — or leave them."),
+                            action: L("Fill in…"), secondary: L("Leave them"), signature: "\(i.missingEither)"))
         }
         if i.unreadable > 0 {
-            out.append(Card(kind: .unreadable, title: s(i.unreadable, "file couldn't be opened", "files couldn't be opened"),
-                            detail: "Usually a permissions problem, or a file that was being written. It is tried again if it changes.",
+            out.append(Card(kind: .unreadable, title: s(i.unreadable, L("file couldn't be opened"), L("files couldn't be opened")),
+                            detail: L("Usually a permissions problem, or a file that was being written. It is tried again if it changes."),
                             action: "OK", secondary: nil, signature: "\(i.unreadable)"))
         }
         return out

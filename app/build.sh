@@ -65,6 +65,7 @@ sed -i '' "s/__VERSION__/$VERSION/g" "$APP/Contents/Info.plist"
 
 # Place names, offline (GeoNames, CC BY 4.0): Tools/make_places.py rebuilds it.
 [ -f Resources/places.tsv ] && cp Resources/places.tsv "$APP/Contents/Resources/places.tsv"
+[ -f Resources/zh-Hans.json ] && cp Resources/zh-Hans.json "$APP/Contents/Resources/zh-Hans.json"
 
 # Bundle exiftool: the only lossless writer of the full capture-date set (SPIKES §1).
 # The script with its lib/ beside it, run by /usr/bin/perl as a separate process —

@@ -52,8 +52,8 @@ enum Decisions {
         var step = identityOfCopies(a)
         if let clip = a.files.first(where: { $0.role == "companion" }) {
             step = Step(topic: step.topic,
-                        answer: step.answer == "One file" ? "A Live Photo" : step.answer + ", live",
-                        why: step.why + " Its motion is \(clip.name), \(clip.reason?.components(separatedBy: " — ").last ?? "paired") — the still and its clip are one photograph.",
+                        answer: step.answer == L("One file") ? L("A Live Photo") : L("\(step.answer), live"),
+                        why: step.why + L(" Its motion is \(clip.name), \(Ldyn(clip.reason?.components(separatedBy: " — ").last ?? "paired")) — the still and its clip are one photograph."),
                         provenance: step.provenance)
         }
         return step
@@ -61,127 +61,127 @@ enum Decisions {
 
     static func identityOfCopies(_ a: Asset) -> Step {
         let n = a.files.filter { $0.role != "companion" }.count
-        let kept = a.canonical.map { "Kept \($0.name) — \($0.reason?.replacingOccurrences(of: "kept: ", with: "") ?? "the best copy")." } ?? ""
+        let kept = a.canonical.map { L("Kept \($0.name) — \(Ldyn($0.reason?.replacingOccurrences(of: "kept: ", with: "") ?? "the best copy")).") } ?? ""
         switch (n, a.method) {
         case (1, _):
-            return Step(topic: "Identity", answer: "One file",
-                        why: "Nothing else in your sources matched it.", provenance: .read)
+            return Step(topic: L("Identity"), answer: L("One file"),
+                        why: L("Nothing else in your sources matched it."), provenance: .read)
         case (_, "exact"):
-            return Step(topic: "Identity", answer: "\(n) identical files",
-                        why: "Every copy is byte-for-byte the same file. \(kept)", provenance: .read)
+            return Step(topic: L("Identity"), answer: L("\(n) identical files"),
+                        why: L("Every copy is byte-for-byte the same file. \(kept)"), provenance: .read)
         case (_, "same image"):
-            return Step(topic: "Identity", answer: "\(n) copies, same pixels",
-                        why: "The files differ, but decode to the same image — a re-save or a metadata edit. \(kept)",
+            return Step(topic: L("Identity"), answer: L("\(n) copies, same pixels"),
+                        why: L("The files differ, but decode to the same image — a re-save or a metadata edit. \(kept)"),
                         provenance: .read)
         case (_, "chosen"):
-            return Step(topic: "Identity", answer: "\(n) copies of one photograph",
-                        why: "You looked at these and said they are the same photograph. \(kept)",
+            return Step(topic: L("Identity"), answer: L("\(n) copies of one photograph"),
+                        why: L("You looked at these and said they are the same photograph. \(kept)"),
                         provenance: .chosen)
         case (_, "same recording"):
-            return Step(topic: "Identity", answer: "\(n) copies of one recording",
-                        why: "Same duration, and frames sampled at 10%, 50% and 90% match. \(kept)",
+            return Step(topic: L("Identity"), answer: L("\(n) copies of one recording"),
+                        why: L("Same duration, and frames sampled at 10%, 50% and 90% match. \(kept)"),
                         provenance: .inferred)
         default:
-            return Step(topic: "Identity", answer: "\(n) copies of one photograph",
-                        why: "Their perceptual fingerprints are near-identical, they share a capture instant, and a pixel comparison at two resolutions agrees — so this is a re-encode, not a similar shot. \(kept)",
+            return Step(topic: L("Identity"), answer: L("\(n) copies of one photograph"),
+                        why: L("Their perceptual fingerprints are near-identical, they share a capture instant, and a pixel comparison at two resolutions agrees — so this is a re-encode, not a similar shot. \(kept)"),
                         provenance: .inferred)
         }
     }
 
     static func time(_ a: Asset) -> Step {
         guard let r = a.resolution, let t = r.localTime else {
-            return Step(topic: "When", answer: "Unknown",
-                        why: "No copy carries a capture date, and none has a usable file date.",
+            return Step(topic: L("When"), answer: L("Unknown"),
+                        why: L("No copy carries a capture date, and none has a usable file date."),
                         provenance: .unknown)
         }
         if r.timeSource.hasSuffix(", shown in UTC") {
             let src = r.timeSource.replacingOccurrences(of: ", shown in UTC", with: "")
-            return Step(topic: "When", answer: pretty(t) + " UTC",
-                        why: "The \(src.lowercased()) records the exact instant, but nothing says which timezone it was taken in — so it is shown in UTC rather than given a zone that might be wrong. Its order against every other photograph is still exact.",
+            return Step(topic: L("When"), answer: pretty(t) + " UTC",
+                        why: L("The \(Ldyn(src).lowercased()) records the exact instant, but nothing says which timezone it was taken in — so it is shown in UTC rather than given a zone that might be wrong. Its order against every other photograph is still exact."),
                         provenance: .read)
         }
         switch r.timeSource {
         case "you entered the day":
-            return Step(topic: "When", answer: String(pretty(t).split(separator: ",").first ?? ""),
-                        why: "No copy carries a capture date. You entered this day in Fill in; the time of day is not known, and a merged copy writes it as noon. Clear it there to take it back.",
+            return Step(topic: L("When"), answer: prettyDay(t),
+                        why: L("No copy carries a capture date. You entered this day in Fill in; the time of day is not known, and a merged copy writes it as noon. Clear it there to take it back."),
                         provenance: .chosen)
         case "Takeout sidecar":
-            return Step(topic: "When", answer: pretty(t),
-                        why: "No copy carries a capture date inside the file. Google Takeout's sidecar records the instant it was taken; the local time follows from the timezone below.",
+            return Step(topic: L("When"), answer: pretty(t),
+                        why: L("No copy carries a capture date inside the file. Google Takeout's sidecar records the instant it was taken; the local time follows from the timezone below."),
                         provenance: .read)
         case "video container":
-            return Step(topic: "When", answer: pretty(t),
-                        why: "The video container records its creation instant in UTC; the local time follows from the timezone below.",
+            return Step(topic: L("When"), answer: pretty(t),
+                        why: L("The video container records its creation instant in UTC; the local time follows from the timezone below."),
                         provenance: .read)
         case "Pixel filename (UTC)", "epoch filename (UTC)":
-            return Step(topic: "When", answer: pretty(t),
-                        why: "The filename is an absolute instant — \(r.timeSource == "Pixel filename (UTC)" ? "Google Pixel names files in UTC" : "the number is seconds since 1970") — and the local time follows from the timezone below.",
+            return Step(topic: L("When"), answer: pretty(t),
+                        why: L("The filename is an absolute instant — \(r.timeSource == "Pixel filename (UTC)" ? L("Google Pixel names files in UTC") : L("the number is seconds since 1970")) — and the local time follows from the timezone below."),
                         provenance: .read)
         case "filename":
-            return Step(topic: "When", answer: pretty(t),
-                        why: "No capture date inside any copy. The filename carries a date and time, which phones write as the local clock.",
+            return Step(topic: L("When"), answer: pretty(t),
+                        why: L("No capture date inside any copy. The filename carries a date and time, which phones write as the local clock."),
                         provenance: .read)
         case "WhatsApp filename (date only)":
-            return Step(topic: "When", answer: String(pretty(t).split(separator: ",").first ?? ""),
-                        why: "No capture date inside any copy. The WhatsApp filename carries the day only; the time of day is unknown.",
+            return Step(topic: L("When"), answer: prettyDay(t),
+                        why: L("No capture date inside any copy. The WhatsApp filename carries the day only; the time of day is unknown."),
                         provenance: .inferred)
         default: break
         }
         if r.timeSource.hasPrefix("mtime") {
-            return Step(topic: "When", answer: pretty(t),
-                        why: "No copy carries a capture date. This is the file's modification time, which is often when it was copied or exported — not when it was taken.",
+            return Step(topic: L("When"), answer: pretty(t),
+                        why: L("No copy carries a capture date. This is the file's modification time, which is often when it was copied or exported — not when it was taken."),
                         provenance: .inferred)
         }
         let claims = Set(a.files.compactMap(\.capturedAt))
-        let from = a.files.first { $0.capturedAt == t }?.name ?? "the photograph"
+        let from = a.files.first { $0.capturedAt == t }?.name ?? L("the photograph")
         if claims.count > 1 {
             let others = claims.subtracting([t]).sorted().map(pretty).joined(separator: ", ")
-            return Step(topic: "When", answer: pretty(t),
-                        why: "The copies disagree — \(from) says \(pretty(t)), others say \(others). The earliest is used: a later date is usually an export or edit, never an earlier capture.",
+            return Step(topic: L("When"), answer: pretty(t),
+                        why: L("The copies disagree — \(from) says \(pretty(t)), others say \(others). The earliest is used: a later date is usually an export or edit, never an earlier capture."),
                         provenance: .read)
         }
-        return Step(topic: "When", answer: pretty(t),
-                    why: "Read from the capture date recorded in \(from).", provenance: .read)
+        return Step(topic: L("When"), answer: pretty(t),
+                    why: L("Read from the capture date recorded in \(from)."), provenance: .read)
     }
 
     static func zone(_ a: Asset) -> Step {
         guard let r = a.resolution else {
-            return Step(topic: "Timezone", answer: "Unknown", why: "Not resolved yet.", provenance: .unknown)
+            return Step(topic: L("Timezone"), answer: L("Unknown"), why: L("Not resolved yet."), provenance: .unknown)
         }
         let o = r.utcOffset ?? "—"
         if r.zoneSource.hasPrefix("clock + ") {
             let src = r.zoneSource.dropFirst("clock + ".count).replacingOccurrences(of: " instant", with: "")
-            return Step(topic: "Timezone", answer: o,
-                        why: "Worked out exactly: the photograph records its local clock, and the \(src.lowercased()) records the same moment as an absolute instant. The difference between them is the offset.",
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("Worked out exactly: the photograph records its local clock, and the \(Ldyn(String(src)).lowercased()) records the same moment as an absolute instant. The difference between them is the offset."),
                         provenance: .read)
         }
         switch r.zoneSource {
         case "you corrected it":
-            return Step(topic: "Timezone", answer: o,
-                        why: "You corrected this. The file recorded the right instant under the wrong offset — contradicted by photographs taken at the same place and time — so the instant was kept and the local time follows from \(o).",
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("You corrected this. The file recorded the right instant under the wrong offset — contradicted by photographs taken at the same place and time — so the instant was kept and the local time follows from \(o)."),
                         provenance: .chosen)
         case "nearest photo in time":
-            return Step(topic: "Timezone", answer: o,
-                        why: "This photograph's time is an absolute instant with no local clock. The nearest photograph in time that records its own offset, within two days, uses \(o).",
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("This photograph's time is an absolute instant with no local clock. The nearest photograph in time that records its own offset, within two days, uses \(o)."),
                         provenance: .inferred)
         case "tag":
-            return Step(topic: "Timezone", answer: o,
-                        why: "The photograph records its own offset from UTC.", provenance: .read)
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("The photograph records its own offset from UTC."), provenance: .read)
         case "you chose it":
-            return Step(topic: "Timezone", answer: o,
-                        why: "No copy records an offset. You chose \(o) for this day in Dates & places; it can be taken back there.",
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("No copy records an offset. You chose \(o) for this day in Dates & places; it can be taken back there."),
                         provenance: .chosen)
         case "from a nearby photo's own offset":
-            return Step(topic: "Timezone", answer: o,
-                        why: "No copy records an offset. Photographs taken within 300 km of here that do record one use \(o), preferring the same month so daylight saving matches.",
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("No copy records an offset. Photographs taken within 300 km of here that do record one use \(o), preferring the same month so daylight saving matches."),
                         provenance: .inferred)
         case "nearest dated photo":
-            return Step(topic: "Timezone", answer: o,
-                        why: "No copy records an offset and nothing nearby does. A photograph from within two days records \(o); the zone is assumed not to have changed.",
+            return Step(topic: L("Timezone"), answer: o,
+                        why: L("No copy records an offset and nothing nearby does. A photograph from within two days records \(o); the zone is assumed not to have changed."),
                         provenance: .inferred)
         default:
-            return Step(topic: "Timezone", answer: "Unknown",
-                        why: "No copy records an offset and nothing close enough does. Without one this time cannot be ordered against photographs from other zones.",
+            return Step(topic: L("Timezone"), answer: L("Unknown"),
+                        why: L("No copy records an offset and nothing close enough does. Without one this time cannot be ordered against photographs from other zones."),
                         provenance: .unknown)
         }
     }
@@ -189,55 +189,55 @@ enum Decisions {
     static func place(_ a: Asset, _ p: Resolver.Params) -> Step {
         guard let r = a.resolution, let la = r.lat, let lo = r.lon else {
             let hadFix = a.files.contains { $0.lat != nil }
-            return Step(topic: "Where", answer: "Unknown",
-                        why: hadFix ? "Not resolved yet."
-                                    : "No copy has GPS, and no photograph with GPS was taken close enough in time on the same day.",
+            return Step(topic: L("Where"), answer: L("Unknown"),
+                        why: hadFix ? L("Not resolved yet.")
+                                    : L("No copy has GPS, and no photograph with GPS was taken close enough in time on the same day."),
                         provenance: .unknown)
         }
         let at = placeLabel(la, lo)
         let src = r.placeSource
         if src == "measured" {
-            let from = a.files.first { $0.lat != nil }?.name ?? "the photograph"
-            return Step(topic: "Where", answer: at, why: "GPS recorded in \(from): \(prettyPlace(la, lo)).", provenance: .read)
+            let from = a.files.first { $0.lat != nil }?.name ?? L("the photograph")
+            return Step(topic: L("Where"), answer: at, why: L("GPS recorded in \(from): \(prettyPlace(la, lo))."), provenance: .read)
         }
         if src == "you entered it" {
-            return Step(topic: "Where", answer: at,
-                        why: "No copy has GPS. You entered this place in Fill in; clear it there to take it back.",
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No copy has GPS. You entered this place in Fill in; clear it there to take it back."),
                         provenance: .chosen)
         }
         if src == "you confirmed it" {
-            return Step(topic: "Where", answer: at,
-                        why: "No copy has GPS. The app worked this place out and you accepted it; clear it in Fill in to take it back.",
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No copy has GPS. The app worked this place out and you accepted it; clear it in Fill in to take it back."),
                         provenance: .chosen)
         }
         if src.hasPrefix("your rule: ") {
-            return Step(topic: "Where", answer: at,
-                        why: "No copy has GPS and no photograph nearby in time could place it. You set a rule — “\(src.dropFirst("your rule: ".count))” — and this photograph falls under it. Remove the rule in Dates & places to take it back.",
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No copy has GPS and no photograph nearby in time could place it. You set a rule — “\(src.dropFirst("your rule: ".count))” — and this photograph falls under it. Remove the rule in Dates & places to take it back."),
                         provenance: .chosen)
         }
         if src == "sidecar GPS" {
-            return Step(topic: "Where", answer: at,
-                        why: "No GPS inside the file. Google Takeout's sidecar carries the camera's fix.",
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No GPS inside the file. Google Takeout's sidecar carries the camera's fix."),
                         provenance: .read)
         }
         if src == "same folder, same place" {
-            let folder = a.files.compactMap(\.album).first.map { "“\($0)”" } ?? "its folder"
-            return Step(topic: "Where", answer: at,
-                        why: "No copy has GPS, and nothing on the same day is close enough in time. Every photograph in \(folder) that does have GPS lies within \(Int(p.dayRadiusKM)) km of the others, so the folder names one place and this one is placed at its centre.",
+            let folder = a.files.compactMap(\.album).first.map { "“\($0)”" } ?? L("its folder")
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No copy has GPS, and nothing on the same day is close enough in time. Every photograph in \(folder) that does have GPS lies within \(Int(p.dayRadiusKM)) km of the others, so the folder names one place and this one is placed at its centre."),
                         provenance: .inferred)
         }
         if src == "same day, same place" {
-            return Step(topic: "Where", answer: at,
-                        why: "No copy has GPS. Every photograph with GPS from the same day lies within \(Int(p.dayRadiusKM)) km of the others, so this one is placed at their centre.",
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No copy has GPS. Every photograph with GPS from the same day lies within \(Int(p.dayRadiusKM)) km of the others, so this one is placed at their centre."),
                         provenance: .inferred)
         }
         if src.hasPrefix("nearest fix") {
             let minutes = src.split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            return Step(topic: "Where", answer: at,
-                        why: "No copy has GPS. The nearest photograph with GPS on the same day was taken \(minutes) away, inside the \(Int(p.travelMinutes))-minute travel bound; its position is used.",
+            return Step(topic: L("Where"), answer: at,
+                        why: L("No copy has GPS. The nearest photograph with GPS on the same day was taken \(Ldyn(minutes)) away, inside the \(Int(p.travelMinutes))-minute travel bound; its position is used."),
                         provenance: .inferred)
         }
-        return Step(topic: "Where", answer: at, why: src, provenance: .inferred)
+        return Step(topic: L("Where"), answer: at, why: Ldyn(src), provenance: .inferred)
     }
 
     // MARK: reading the catalog

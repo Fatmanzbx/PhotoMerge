@@ -106,7 +106,7 @@ struct StepBar: View {
                 .buttonStyle(.plain)
                 .disabled(!reachable(s))
                 .help(s == .save && !reachable(s) && engine.stats.assets > 0
-                      ? "Give every photo a date and a place first — or, on Time & place, choose to leave the rest as they are."
+                      ? L("Give every photo a date and a place first — or, on Time & place, choose to leave the rest as they are.")
                       : "")
             }
         }
@@ -114,10 +114,10 @@ struct StepBar: View {
         .frame(maxWidth: .infinity)
             // beside the steps, never over them: at a narrow window it covered "Save"
             Button { engine.advanced = true } label: {
-                Label("All panes", systemImage: "sidebar.left").font(.system(size: 15))
+                Label(L("All panes"), systemImage: "sidebar.left").font(.system(size: 15))
             }
             .buttonStyle(.borderless).foregroundStyle(.secondary)
-            .help("Every pane and setting, with a sidebar (⌥⌘A). The same app, nothing tucked away.")
+            .help(L("Every pane and setting, with a sidebar (⌥⌘A). The same app, nothing tucked away."))
             .fixedSize()
             .padding(.trailing, D.Space.l)
         }
@@ -175,12 +175,12 @@ struct AddStep: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: D.Space.l) {
-                    StepHeading(title: "Add the photos you want to tidy",
-                                detail: "Folders, drives, a Google Takeout, your Photos library — as many as you like. PhotoMerge only reads them; nothing is changed until you save, and everything can be undone.")
+                    StepHeading(title: L("Add the photos you want to tidy"),
+                                detail: L("Folders, drives, a Google Takeout, your Photos library — as many as you like. PhotoMerge only reads them; nothing is changed until you save, and everything can be undone."))
                     dropZone
                     ForEach(troubles) { TroubleCard(card: $0) }
                     if !engine.sourceInfo.isEmpty {
-                        SectionLabel(text: "Added")
+                        SectionLabel(text: L("Added"))
                         ForEach(engine.sourceInfo) { SourceCard(info: $0) }
                     }
                 }
@@ -195,13 +195,13 @@ struct AddStep: View {
                 if !engine.sources.isEmpty && !engine.progress.running
                     && (engine.stats.files == 0 || engine.sourceInfo.contains { $0.unread > 0 }) {
                     Button { engine.analyse() } label: {
-                        Label(engine.stats.files == 0 ? "Read them" : "Read the rest", systemImage: "sparkle.magnifyingglass")
+                        Label(engine.stats.files == 0 ? L("Read them") : L("Read the rest"), systemImage: "sparkle.magnifyingglass")
                     }
                     .buttonStyle(.bigProminent).controlSize(.extraLarge)
                 }
                 if engine.stats.assets > 0 {
                     Button { engine.step = .duplicates } label: {
-                        Label("Continue to Duplicates", systemImage: "arrow.right")
+                        Label(L("Continue to Duplicates"), systemImage: "arrow.right")
                     }
                     .buttonStyle(.bigProminent).controlSize(.extraLarge)
                     .disabled(engine.progress.running)
@@ -212,21 +212,21 @@ struct AddStep: View {
 
     private var footerNote: String? {
         let s = engine.stats
-        if engine.progress.running { return "Reading — results fill in as it goes; you can go on to the next step meanwhile." }
-        guard s.assets > 0 else { return engine.sources.isEmpty ? nil : "Nothing read yet." }
-        return "\(s.assets.formatted()) photo\(s.assets == 1 ? "" : "s") in \(s.files.formatted()) file\(s.files == 1 ? "" : "s")"
-            + (s.duplicates > 0 ? " · \(s.duplicates.formatted()) duplicate cop\(s.duplicates == 1 ? "y" : "ies")" : "")
+        if engine.progress.running { return L("Reading — results fill in as it goes; you can go on to the next step meanwhile.") }
+        guard s.assets > 0 else { return engine.sources.isEmpty ? nil : L("Nothing read yet.") }
+        return L("\(s.assets.formatted()) photo\(s.assets == 1 ? "" : "s") in \(s.files.formatted()) file\(s.files == 1 ? "" : "s")")
+            + (s.duplicates > 0 ? L(" · \(s.duplicates.formatted()) duplicate cop\(s.duplicates == 1 ? "y" : "ies")") : "")
     }
 
     private var dropZone: some View {
         VStack(spacing: D.Space.m) {
             Image(systemName: "photo.on.rectangle.angled").font(.system(size: 54, weight: .light))
                 .foregroundStyle(targeted ? Color.accentColor : .secondary)
-            Text(targeted ? "Drop to add" : "Drag folders here").font(.system(size: 26, weight: .medium))
+            Text(targeted ? L("Drop to add") : L("Drag folders here")).font(.system(size: 26, weight: .medium))
             HStack(spacing: D.Space.m) {
-                Button("Choose folders…") { pick() }
+                Button(L("Choose folders…")) { pick() }
                 if let lib = photosLibrary, !engine.sources.contains(lib.path) {
-                    Button("Add my Photos library") { engine.addSource(lib); engine.analyse() }
+                    Button(L("Add my Photos library")) { engine.addSource(lib); engine.analyse() }
                 }
             }
             .disabled(engine.progress.running)
@@ -259,8 +259,8 @@ struct AddStep: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false
         panel.allowsMultipleSelection = true; panel.treatsFilePackagesAsDirectories = false
-        panel.prompt = "Add"
-        panel.message = "Choose folders to tidy. They are only read; nothing changes until you choose how to save."
+        panel.prompt = L("Add")
+        panel.message = L("Choose folders to tidy. They are only read; nothing changes until you choose how to save.")
         if panel.runModal() == .OK, !panel.urls.isEmpty {
             panel.urls.forEach(engine.addSource)
             engine.analyse()
@@ -285,7 +285,7 @@ struct TroubleCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Button("OK") { engine.acknowledge(card) }
+                Button(L("OK")) { engine.acknowledge(card) }
             }
         }
     }
@@ -305,9 +305,9 @@ struct DuplicatesStep: View {
                     StepHeading(title: title, detail: detail)
                     Spacer()
                     Button { withAnimation(.easeInOut(duration: 0.15)) { showSetting.toggle() } } label: {
-                        Label(showSetting ? "Hide setting" : "How alike is a duplicate?", systemImage: "slider.horizontal.3")
+                        Label(showSetting ? L("Hide setting") : L("How alike is a duplicate?"), systemImage: "slider.horizontal.3")
                     }
-                    .help("How similar two photos must look before they are compared pixel by pixel. Each setting is tried on your photos before you apply it.")
+                    .help(L("How similar two photos must look before they are compared pixel by pixel. Each setting is tried on your photos before you apply it."))
                 }
                 if showSetting {
                     ScrollView { MatchingDial(showLabel: false).padding(.top, D.Space.s) }
@@ -321,12 +321,12 @@ struct DuplicatesStep: View {
             Divider()
             StepFooter(note: footerNote) {
                 if engine.undecidedEdits > 0 {
-                    Button("Keep them all as separate photos") { engine.keepAllSeparate() }
+                    Button(L("Keep them all as separate photos")) { engine.keepAllSeparate() }
                         .disabled(engine.progress.running)
-                        .help("Say “different” to every edited copy still undecided. ⌘Z undoes it.")
+                        .help(L("Say “different” to every edited copy still undecided. ⌘Z undoes it."))
                 }
                 Button { engine.step = .places } label: {
-                    Label("Continue to Time & place", systemImage: "arrow.right")
+                    Label(L("Continue to Time & place"), systemImage: "arrow.right")
                 }
                 .buttonStyle(.bigProminent).controlSize(.extraLarge)
             }
@@ -340,19 +340,19 @@ struct DuplicatesStep: View {
     private var title: String {
         let s = engine.stats
         if s.duplicates > 0 {
-            return "\(s.duplicates.formatted()) duplicate cop\(s.duplicates == 1 ? "y" : "ies") · \(byteString(s.wastedBytes)) recoverable"
+            return L("\(s.duplicates.formatted()) duplicate cop\(s.duplicates == 1 ? "y" : "ies") · \(byteString(s.wastedBytes)) recoverable")
         }
-        return engine.progress.running ? "Looking for duplicates…" : "No duplicate copies found"
+        return engine.progress.running ? L("Looking for duplicates…") : L("No duplicate copies found")
     }
     private var detail: String {
         // Kept to two lines: at the default window size a longer heading left no room
         // for a single review card. The keep rule is in each group, and in Help.
-        "Each photo keeps its best copy and gathers its date, time zone and place from all its copies. Nothing is removed until you save."
+        L("Each photo keeps its best copy and gathers its date, time zone and place from all its copies. Nothing is removed until you save.")
     }
     private var footerNote: String? {
         let n = engine.undecidedEdits
-        if n > 0 { return "\(n) pair\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") your say: the same photo, or two?" }
-        if engine.stats.duplicates > 0 { return "Extra copies are left out of a clean library, or moved to the Trash by Tidy." }
+        if n > 0 { return L("\(n) pair\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") your say: the same photo, or two?") }
+        if engine.stats.duplicates > 0 { return L("Extra copies are left out of a clean library, or moved to the Trash by Tidy.") }
         return nil
     }
 }
@@ -374,8 +374,8 @@ struct PlacesStep: View {
             VStack(alignment: .leading, spacing: D.Space.m) {
                 StepHeading(title: title, detail: detail)
                 Segments(selection: $mode, items: [
-                    (Mode.auto, autoOpen > 0 ? "Worked out for you  (\(autoOpen.formatted()))" : "Worked out for you"),
-                    (Mode.manual, engine.missing.either > 0 ? "Fill in by hand  (\(engine.missing.either.formatted()))" : "Fill in by hand")])
+                    (Mode.auto, autoOpen > 0 ? L("Worked out for you  (\(autoOpen.formatted()))") : L("Worked out for you")),
+                    (Mode.manual, engine.missing.either > 0 ? L("Fill in by hand  (\(engine.missing.either.formatted()))") : L("Fill in by hand"))])
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,15 +391,15 @@ struct PlacesStep: View {
             StepFooter(note: footerNote) {
                 if engine.missing.either > 0 {
                     if engine.missingSettled {
-                        Button("Look again") { engine.lookAgainAtMissing() }
+                        Button(L("Look again")) { engine.lookAgainAtMissing() }
                     } else {
-                        Button("Leave the rest as they are") { engine.skipMissing() }
+                        Button(L("Leave the rest as they are")) { engine.skipMissing() }
                             .disabled(engine.progress.running)
-                            .help("Go on without a date or place for these. A clean library keeps them under Undated, with their file names. ⌘Z undoes this.")
+                            .help(L("Go on without a date or place for these. A clean library keeps them under Undated, with their file names. ⌘Z undoes this."))
                     }
                 }
                 Button { engine.step = .save } label: {
-                    Label("Continue to Save", systemImage: "arrow.right")
+                    Label(L("Continue to Save"), systemImage: "arrow.right")
                 }
                 .buttonStyle(.bigProminent).controlSize(.extraLarge)
                 .disabled(!engine.missingSettled)
@@ -412,22 +412,22 @@ struct PlacesStep: View {
 
     private var title: String {
         let m = engine.missing
-        if m.either == 0 { return "Every photo has a date and a place" }
-        return "\(m.either.formatted()) photo\(m.either == 1 ? "" : "s") still need\(m.either == 1 ? "s" : "") a date or a place"
+        if m.either == 0 { return L("Every photo has a date and a place") }
+        return L("\(m.either.formatted()) photo\(m.either == 1 ? "" : "s") still need\(m.either == 1 ? "s" : "") a date or a place")
     }
     private var detail: String {
         let s = engine.stats
-        return "\(s.dated.formatted()) of \(s.assets.formatted()) dated"
-            + (s.guessedTime > 0 ? " (\(s.guessedTime.formatted()) from the file's date only)" : "")
-            + " · \(s.zoned.formatted()) with a time zone · \(s.located.formatted()) placed. "
-            + "Dates, time zones and places are worked out from each photo, its copies and its neighbours in time. What cannot be known that way you can fill in by hand — many at once — or leave as it is. Nothing here changes your files; a clean library carries it."
+        return L("\(s.dated.formatted()) of \(s.assets.formatted()) dated")
+            + (s.guessedTime > 0 ? L(" (\(s.guessedTime.formatted()) from the file's date only)") : "")
+            + L(" · \(s.zoned.formatted()) with a time zone · \(s.located.formatted()) placed. ")
+            + L("Dates, time zones and places are worked out from each photo, its copies and its neighbours in time. What cannot be known that way you can fill in by hand — many at once — or leave as it is. Nothing here changes your files; a clean library carries it.")
     }
     private var footerNote: String? {
         let m = engine.missing
-        guard m.either > 0 else { return autoOpen > 0 ? "\(autoOpen) thing\(autoOpen == 1 ? "" : "s") under Worked out for you would like your say — or carry on." : nil }
-        let parts = [m.date > 0 ? "\(m.date.formatted()) without a date" : nil,
-                     m.place > 0 ? "\(m.place.formatted()) without a place" : nil].compactMap { $0 }.joined(separator: ", ")
-        return engine.missingSettled ? "Left as they are: \(parts)." : parts + "."
+        guard m.either > 0 else { return autoOpen > 0 ? L("\(autoOpen) thing\(autoOpen == 1 ? "" : "s") under Worked out for you would like your say — or carry on.") : nil }
+        let parts = [m.date > 0 ? L("\(m.date.formatted()) without a date") : nil,
+                     m.place > 0 ? L("\(m.place.formatted()) without a place") : nil].compactMap { $0 }.joined(separator: L(", "))
+        return engine.missingSettled ? L("Left as they are: \(parts).") : parts + L(".")
     }
 }
 
@@ -443,23 +443,23 @@ struct AutoPlaces: View {
         ScrollView {
             VStack(alignment: .leading, spacing: D.Space.l) {
                 HStack(spacing: D.Space.m) {
-                    CoverageCard(title: "Dated", have: s.dated, total: s.assets,
-                                 note: s.guessedTime > 0 ? "\(s.guessedTime) from the file's timestamp only" : "all read from the photo")
-                    CoverageCard(title: "Time zone", have: s.zoned, total: s.assets,
-                                 note: "a date without a zone cannot be ordered against another zone")
-                    CoverageCard(title: "Placed", have: s.located, total: s.assets,
-                                 note: s.inferredPlace > 0 ? "\(s.inferredPlace) worked out from the same day" : "all measured")
+                    CoverageCard(title: L("Dated"), have: s.dated, total: s.assets,
+                                 note: s.guessedTime > 0 ? L("\(s.guessedTime) from the file's timestamp only") : L("all read from the photo"))
+                    CoverageCard(title: L("Time zone"), have: s.zoned, total: s.assets,
+                                 note: L("a date without a zone cannot be ordered against another zone"))
+                    CoverageCard(title: L("Placed"), have: s.located, total: s.assets,
+                                 note: s.inferredPlace > 0 ? L("\(s.inferredPlace) worked out from the same day") : L("all measured"))
                 }
                 if engine.progress.running {
-                    Label("Still reading — these fill in as it goes.", systemImage: "hourglass")
+                    Label(L("Still reading — these fill in as it goes."), systemImage: "hourglass")
                         .font(.system(size: 18)).foregroundStyle(.secondary)
                 }
                 if !engine.placeGroups.isEmpty {
                     HStack(alignment: .firstTextBaseline) {
-                        SectionLabel(text: "Places worked out, by area")
-                        Badge(text: "\(engine.workedOutPlaces.formatted()) PHOTOS · \(engine.placeGroups.count) AREAS", color: D.attention)
+                        SectionLabel(text: L("Places worked out, by area"))
+                        Badge(text: L("\(engine.workedOutPlaces.formatted()) PHOTOS · \(engine.placeGroups.count) AREAS"), color: D.attention)
                     }
-                    Text("These photos carry no GPS; their place was taken from photos of the same day, a photo near in time, or the same folder. Look through each area: if some are wrong, give them their real place under Fill in by hand first — they leave the area — then accept the rest.")
+                    Text(L("These photos carry no GPS; their place was taken from photos of the same day, a photo near in time, or the same folder. Look through each area: if some are wrong, give them their real place under Fill in by hand first — they leave the area — then accept the rest."))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach(engine.placeGroups) { PlaceGroupCard(group: $0, fixByHand: fixByHand) }
@@ -471,10 +471,10 @@ struct AutoPlaces: View {
                         HStack(spacing: D.Space.m) {
                             Image(systemName: "checkmark.seal.fill").font(.system(size: 33)).foregroundStyle(D.keep)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Nothing here needs you").font(.system(size: 24, weight: .semibold))
+                                Text(L("Nothing here needs you")).font(.system(size: 24, weight: .semibold))
                                 Text(engine.missing.either > 0
-                                     ? "No time contradicts its place and no day's zone is in doubt. What is still missing, nothing in the photos can tell — fill it in by hand, or leave it."
-                                     : "No time contradicts its place, no day's zone is in doubt, and every photo has a date and a place.")
+                                     ? L("No time contradicts its place and no day's zone is in doubt. What is still missing, nothing in the photos can tell — fill it in by hand, or leave it.")
+                                     : L("No time contradicts its place, no day's zone is in doubt, and every photo has a date and a place."))
                                     .font(.system(size: 18)).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -482,7 +482,7 @@ struct AutoPlaces: View {
                         }
                     }
                 }
-                SectionLabel(text: "How far a photo without GPS may borrow a place")
+                SectionLabel(text: L("How far a photo without GPS may borrow a place"))
                 PlaceDials(showLabel: false)
             }
             .padding(24)
@@ -506,12 +506,12 @@ struct PlaceGroupCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: D.Space.s) {
                     Image(systemName: "mappin.and.ellipse").foregroundStyle(D.attention)
                     Text(group.label).font(.system(size: 26, weight: .semibold))
-                    Text("\(group.rows.count) photo\(group.rows.count == 1 ? "" : "s") · \(group.span)")
+                    Text(L("\(group.rows.count) photo\(group.rows.count == 1 ? "" : "s") · \(group.span)"))
                         .font(.system(size: 18)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Fix some by hand", action: fixByHand)
-                        .help("Open the grid of worked-out places: select the wrong ones and give them their real place. They leave this area.")
-                    Button("Accept all \(group.rows.count)") { engine.confirmPlaces(group.rows) }
+                    Button(L("Fix some by hand"), action: fixByHand)
+                        .help(L("Open the grid of worked-out places: select the wrong ones and give them their real place. They leave this area."))
+                    Button(L("Accept all \(group.rows.count)")) { engine.confirmPlaces(group.rows) }
                         .buttonStyle(.bigProminent)
                         .disabled(engine.progress.running)
                 }
@@ -521,15 +521,15 @@ struct PlaceGroupCard: View {
                     ForEach(showAll ? group.rows : Array(group.rows.prefix(shown))) { r in
                         VStack(alignment: .leading, spacing: 3) {
                             Thumb(path: r.path, side: 84)
-                            Text(r.localTime.map { pretty($0).components(separatedBy: ",")[0] } ?? "no date")
+                            Text(r.localTime.map { prettyDay($0) } ?? L("no date"))
                                 .font(.system(size: 16)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .onTapGesture { engine.inspect(r.id) }
-                        .help("Why this place? Open in Decisions")
+                        .help(L("Why this place? Open in Decisions"))
                     }
                 }
                 if group.rows.count > shown {
-                    Button(showAll ? "Show fewer" : "Show all \(group.rows.count)") { showAll.toggle() }
+                    Button(showAll ? L("Show fewer") : L("Show all \(group.rows.count)")) { showAll.toggle() }
                         .buttonStyle(.link).font(.system(size: 15))
                 }
             }
@@ -548,12 +548,12 @@ struct SaveStep: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: D.Space.l) {
-                StepHeading(title: "Save the result", detail: summary)
+                StepHeading(title: L("Save the result"), detail: summary)
                 HStack(alignment: .top, spacing: D.Space.m) {
-                    option(.copy, icon: "square.and.arrow.down.on.square", title: "Save a clean library",
-                           text: "A new folder with one file per photo — duplicates left out, dates, time zones and places written in. Keep your originals, or, if space is short, move them in so the disk never fills.")
-                    option(.tidy, icon: "trash", title: "Tidy in place",
-                           text: "Move the extra copies to the Trash, where you can put them back. Nothing else changes.")
+                    option(.copy, icon: "square.and.arrow.down.on.square", title: L("Save a clean library"),
+                           text: L("A new folder with one file per photo — duplicates left out, dates, time zones and places written in. Keep your originals, or, if space is short, move them in so the disk never fills."))
+                    option(.tidy, icon: "trash", title: L("Tidy in place"),
+                           text: L("Move the extra copies to the Trash, where you can put them back. Nothing else changes."))
                 }
                 switch choice {
                 case .copy: WriteView().frame(minHeight: 620)
@@ -572,15 +572,15 @@ struct SaveStep: View {
         let s = engine.stats, m = engine.missing
         // after a complete move the folders read are empty: say where the photos are
         if s.assets == 0, engine.writtenCount > 0, let r = engine.outputRoot {
-            return "\(engine.writtenCount.formatted()) files are in \((r as NSString).lastPathComponent). Nothing is left to save."
+            return L("\(engine.writtenCount.formatted()) files are in \((r as NSString).lastPathComponent). Nothing is left to save.")
         }
-        var t = "\(s.assets.formatted()) photo\(s.assets == 1 ? "" : "s")"
-        if s.duplicates > 0 { t += ", \(s.duplicates.formatted()) extra cop\(s.duplicates == 1 ? "y" : "ies") to leave out" }
-        t += " · \(s.pctDated)% dated · \(s.pctLocated)% placed."
+        var t = L("\(s.assets.formatted()) photo\(s.assets == 1 ? "" : "s")")
+        if s.duplicates > 0 { t += L(", \(s.duplicates.formatted()) extra cop\(s.duplicates == 1 ? "y" : "ies") to leave out") }
+        t += L(" · \(s.pctDated)% dated · \(s.pctLocated)% placed.")
         // Only an undated photo goes under Undated; one with a date and no place is
         // filed by its date like the rest (the line used to count both).
-        if m.date > 0 { t += " \(m.date.formatted()) without a date go under Undated, keeping their names." }
-        if m.place > 0 { t += " \(m.place.formatted()) without a place are filed by date, with no place written." }
+        if m.date > 0 { t += L(" \(m.date.formatted()) without a date go under Undated, keeping their names.") }
+        if m.place > 0 { t += L(" \(m.place.formatted()) without a place are filed by date, with no place written.") }
         return t
     }
 

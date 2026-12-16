@@ -16,21 +16,21 @@ struct FillView: View {
 
     var body: some View {
         if engine.stats.assets == 0 {
-            EmptyState(icon: "square.and.pencil", title: "Nothing to fill in yet",
-                       message: "After an analysis, every photograph without a date or a place gathers here, ready to be filled in many at a time.")
+            EmptyState(icon: "square.and.pencil", title: L("Nothing to fill in yet"),
+                       message: L("After an analysis, every photograph without a date or a place gathers here, ready to be filled in many at a time."))
         } else {
             HSplitView {
                 VStack(spacing: 0) {
                     toolbar
                     Divider()
                     TipBanner(id: "fill-select", icon: "rectangle.dashed",
-                              text: "Drag across photos to select many at once. ⌘-click adds or removes one; ⇧-click selects a range.")
+                              text: L("Drag across photos to select many at once. ⌘-click adds or removes one; ⇧-click selects a range."))
                         .padding(.horizontal, D.Space.m).padding(.top, D.Space.s)
                     if engine.fillRows.isEmpty {
-                        EmptyState(icon: "checkmark.circle", title: "Nothing here",
-                                   message: engine.fillFilter == .entered ? "You have not filled in or accepted anything yet."
-                                       : engine.fillFilter == .workedOut ? "No place is waiting to be accepted."
-                                       : "Every photograph has a date and a place.")
+                        EmptyState(icon: "checkmark.circle", title: L("Nothing here"),
+                                   message: engine.fillFilter == .entered ? L("You have not filled in or accepted anything yet.")
+                                       : engine.fillFilter == .workedOut ? L("No place is waiting to be accepted.")
+                                       : L("Every photograph has a date and a place."))
                     } else {
                         grid
                     }
@@ -51,17 +51,17 @@ struct FillView: View {
     private var toolbar: some View {
         HStack(spacing: D.Space.m) {
             Picker("", selection: $engine.fillFilter) {
-                ForEach(Manual.Filter.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(Manual.Filter.allCases) { Text(Ldyn($0.rawValue)).tag($0) }
             }
             .labelsHidden().fixedSize()
-            Text("\(engine.fillRows.count) shown" + (selected.isEmpty ? "" : " · \(selected.count) selected"))
+            Text(L("\(engine.fillRows.count) shown") + (selected.isEmpty ? "" : L(" · \(selected.count) selected")))
                 .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
             Spacer(minLength: D.Space.s)
             // no ⌘A here: it would take ⌘A away from the coordinate field
-            Button("Select all") { selected = Set(engine.fillRows.map(\.id)) }
+            Button(L("Select all")) { selected = Set(engine.fillRows.map(\.id)) }
                 .disabled(engine.fillRows.isEmpty).fixedSize()
-            Button("Select none") { selected.removeAll(); anchor = nil }
+            Button(L("Select none")) { selected.removeAll(); anchor = nil }
                 .disabled(selected.isEmpty).fixedSize()
             Image(systemName: "photo").font(.system(size: 15)).foregroundStyle(.tertiary)
             Slider(value: $side, in: 64...200).frame(width: 70)
@@ -165,9 +165,9 @@ struct FillCell: View {
 
     private var caption: String {
         if row.workedOut, let la = row.lat, let lo = row.lon { return placeLabel(la, lo) }
-        guard let t = row.localTime else { return "no date" }
-        let d = String(pretty(t).split(separator: ",").first ?? "")
-        return row.needsDate ? "file date \(d)" : d
+        guard let t = row.localTime else { return L("no date") }
+        let d = prettyDay(t)
+        return row.needsDate ? L("file date \(d)") : d
     }
 }
 
@@ -201,7 +201,7 @@ struct FillPanel: View {
             VStack(alignment: .leading, spacing: D.Space.l) {
                 header
                 if selected.isEmpty {
-                    Text("Select photographs on the left — click, ⌘-click, ⇧-click, or drag a box across them. Then give them all a day, a place, or both.")
+                    Text(L("Select photographs on the left — click, ⌘-click, ⇧-click, or drag a box across them. Then give them all a day, a place, or both."))
                         .font(.system(size: 18)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -211,7 +211,7 @@ struct FillPanel: View {
                         engine.fill(Array(selected), day: setDay ? day : nil, place: setPlace ? parsed : nil)
                         clearSelection()
                     } label: {
-                        Label("Apply to \(selected.count) photograph\(selected.count == 1 ? "" : "s")",
+                        Label(L("Apply to \(selected.count) photograph\(selected.count == 1 ? "" : "s")"),
                               systemImage: "square.and.pencil")
                             .frame(maxWidth: .infinity)
                     }
@@ -219,20 +219,20 @@ struct FillPanel: View {
                     .disabled(!anything || engine.progress.running)
 
                     if rows.contains(where: \.workedOut) {
-                        Button("Accept the worked-out place\(rows.filter(\.workedOut).count == 1 ? "" : "s") as \(rows.filter(\.workedOut).count == 1 ? "it is" : "they are")") {
+                        Button(L("Accept the worked-out place\(rows.filter(\.workedOut).count == 1 ? "" : "s") as \(rows.filter(\.workedOut).count == 1 ? "it is" : "they are")")) {
                             engine.confirmPlaces(rows.filter(\.workedOut)); clearSelection()
                         }
                         .controlSize(.regular).disabled(engine.progress.running)
                     }
                     if rows.contains(where: \.entered) {
                         HStack {
-                            Text("Clear what you entered:").font(.system(size: 15)).foregroundStyle(.secondary)
-                            Button("Day") { engine.clearFill(Array(selected), day: true, place: false) }
-                            Button("Place") { engine.clearFill(Array(selected), day: false, place: true) }
+                            Text(L("Clear what you entered:")).font(.system(size: 15)).foregroundStyle(.secondary)
+                            Button(L("Day")) { engine.clearFill(Array(selected), day: true, place: false) }
+                            Button(L("Place")) { engine.clearFill(Array(selected), day: false, place: true) }
                         }
                         .controlSize(.regular).disabled(engine.progress.running)
                     }
-                    Text("A date or GPS a file records is never replaced; a place the app worked out is. Nothing on disk changes — a clean library writes these into its files.")
+                    Text(L("A date or GPS a file records is never replaced; a place the app worked out is. Nothing on disk changes — a clean library writes these into its files."))
                         .font(.system(size: 15)).foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -244,12 +244,12 @@ struct FillPanel: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(selected.isEmpty ? "Nothing selected" : "\(selected.count) selected")
+            Text(selected.isEmpty ? L("Nothing selected") : L("\(selected.count) selected"))
                 .font(.system(size: 26, weight: .semibold))
             if !selected.isEmpty {
                 let nd = rows.filter(\.needsDate).count, np = rows.filter(\.needsPlace).count, nw = rows.filter(\.workedOut).count
-                Text([nd > 0 ? "\(nd) without a date" : nil, np > 0 ? "\(np) without a place" : nil,
-                      nw > 0 ? "\(nw) with a place worked out" : nil]
+                Text([nd > 0 ? L("\(nd) without a date") : nil, np > 0 ? L("\(np) without a place") : nil,
+                      nw > 0 ? L("\(nw) with a place worked out") : nil]
                         .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                 HStack(spacing: 3) {
@@ -264,13 +264,13 @@ struct FillPanel: View {
     private var dateCard: some View {
         Card {
             VStack(alignment: .leading, spacing: D.Space.s) {
-                Toggle(isOn: $setDay) { Text("Day").font(.system(size: 22, weight: .semibold)) }
+                Toggle(isOn: $setDay) { Text(L("Day")).font(.system(size: 22, weight: .semibold)) }
                     .toggleStyle(.checkbox)
                 if setDay {
                     DatePicker("", selection: $day, in: ...Date(), displayedComponents: .date)
                         .datePickerStyle(.graphical).labelsHidden()
                         .frame(maxWidth: 260)
-                    Text("To the day. The time of day stays unknown; a merged copy writes it as noon.")
+                    Text(L("To the day. The time of day stays unknown; a merged copy writes it as noon."))
                         .font(.system(size: 15)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -282,14 +282,14 @@ struct FillPanel: View {
     private var placeCard: some View {
         Card {
             VStack(alignment: .leading, spacing: D.Space.s) {
-                Toggle(isOn: $setPlace) { Text("Place").font(.system(size: 22, weight: .semibold)) }
+                Toggle(isOn: $setPlace) { Text(L("Place")).font(.system(size: 22, weight: .semibold)) }
                     .toggleStyle(.checkbox)
                 if setPlace {
-                    TextField("a city — or latitude, longitude", text: $placeText)
+                    TextField(L("a city — or latitude, longitude"), text: $placeText)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 21, design: .monospaced))
                     if placeText.isEmpty {
-                        Text("Type a city (\"Lisbon\", \"東京\"), or coordinates such as 39.9042, 116.4074 — a map app's copied coordinates work.")
+                        Text(L("Type a city (\"Lisbon\", \"東京\"), or coordinates such as 39.9042, 116.4074 — a map app's copied coordinates work."))
                             .font(.system(size: 15)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if let p = parsed {
@@ -315,16 +315,16 @@ struct FillPanel: View {
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: D.Radius.small).fill(.quinary))
                     } else {
-                        Label("No such place or coordinate. Cities of 15,000+ people are listed; otherwise use latitude, longitude.", systemImage: "exclamationmark.triangle.fill")
+                        Label(L("No such place or coordinate. Cities of 15,000+ people are listed; otherwise use latitude, longitude."), systemImage: "exclamationmark.triangle.fill")
                             .font(.system(size: 15)).foregroundStyle(D.attention)
                     }
                     if !engine.recentPlaces.isEmpty {
-                        Text("Recently used").font(.system(size: 15).weight(.medium)).foregroundStyle(.secondary)
+                        Text(L("Recently used")).font(.system(size: 15).weight(.medium)).foregroundStyle(.secondary)
                         ForEach(Array(engine.recentPlaces.enumerated()), id: \.offset) { _, r in
                             Button {
                                 placeText = String(format: "%.5f, %.5f", r.lat, r.lon)
                             } label: {
-                                Text("\(placeLabel(r.lat, r.lon))  ·  \(r.uses) photo\(r.uses == 1 ? "" : "s")")
+                                Text(L("\(placeLabel(r.lat, r.lon))  ·  \(r.uses) photo\(r.uses == 1 ? "" : "s")"))
                                     .font(.system(size: 15).monospacedDigit())
                             }
                             .buttonStyle(.link)

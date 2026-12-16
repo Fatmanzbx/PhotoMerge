@@ -135,22 +135,22 @@ enum Tidy {
             // A look-alike may hold the only date or place; those are written into the
             // kept copy, so it goes only once that copy is written and verified — removed
             // first, a failed write left the date nowhere (review 3, 4).
-            if requireKeptInLibrary, !keptInLibrary(cand.keptID) { skip("its kept copy is not in the clean library yet"); continue }
+            if requireKeptInLibrary, !keptInLibrary(cand.keptID) { skip(L("its kept copy is not in the clean library yet")); continue }
             // Two names for one file — a hard link, a folder catalogued twice under
             // different spellings — are not two copies: removing "the extra" would
             // remove the photograph (audit D6).
-            if let a = Act.fileKey(cand.path), a == Act.fileKey(cand.keptPath) { skip("it is the kept copy under another name"); continue }
+            if let a = Act.fileKey(cand.path), a == Act.fileKey(cand.keptPath) { skip(L("it is the kept copy under another name")); continue }
             let kept = keptHash[cand.keptPath] ?? { let h = Extractor.shaOfFile(cand.keptPath); keptHash[cand.keptPath] = h; return h }()
             if kept == nil, FileManager.default.fileExists(atPath: cand.keptPath) == false, keptInLibrary(cand.keptID) {
                 // gone from its folder because it is in the clean library, verified
             } else {
-                guard let kept, kept == cand.keptSha else { skip("its kept copy is missing or has changed"); continue }
+                guard let kept, kept == cand.keptSha else { skip(L("its kept copy is missing or has changed")); continue }
             }
-            guard let own = Extractor.shaOfFile(cand.path) else { skip("it is already gone"); continue }
-            guard own == cand.sha else { skip("it has changed since it was read"); continue }
+            guard let own = Extractor.shaOfFile(cand.path) else { skip(L("it is already gone")); continue }
+            guard own == cand.sha else { skip(L("it has changed since it was read")); continue }
             if removal == .delete {
                 do { try FileManager.default.removeItem(atPath: cand.path); Crash.point("tidy.moved"); r.moved += 1; r.bytes += cand.bytes }
-                catch { skip("could not be removed: \(error.localizedDescription)") }
+                catch { skip(L("could not be removed: \(error.localizedDescription)")) }
                 continue
             }
             note(c, fileID: cand.fileID, sha: cand.sha, original: cand.path, trashPath: "")
@@ -159,7 +159,7 @@ enum Tidy {
                 Crash.point("tidy.moved")
                 note(c, fileID: cand.fileID, sha: cand.sha, original: cand.path, trashPath: dest.path)
                 r.moved += 1; r.bytes += cand.bytes
-            } catch { forget(c, cand.fileID); skip("could not be moved: \(error.localizedDescription)") }
+            } catch { forget(c, cand.fileID); skip(L("could not be moved: \(error.localizedDescription)")) }
         }
         return r
     }
