@@ -286,6 +286,9 @@ enum Resolver {
                 guard plausible(c.capturedAt), let t = c.capturedAt else { continue }
                 if batched.contains(t) { stats.batchDowngraded += 1; continue }
                 if best == nil || t < best! { best = t; bestOffset = c.utcOffset }
+                // the same clock on another copy, which also says its offset: take it,
+                // whichever copy was read first (audit R3)
+                else if t == best!, bestOffset == nil, c.utcOffset != nil { bestOffset = c.utcOffset }
             }
             // the most direct absolute instant any copy carries
             let instant = input.claims

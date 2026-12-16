@@ -184,6 +184,10 @@ func testCascade() {
     eq("tie-break is deterministic", a.map { tie[$0].id }.first, b.map { tie.reversed()[$0].id }.first)
 
     // Empty input must not crash
+    // groups that tie on bytes come out in the order of their first member, so the
+    // cluster ids made from them are the same on every run (audit R2)
+    let ties = (0..<40).map { Clusterer.Item(id: $0 + 1, sha: "t\($0)", pixel: nil, dhash: nil, bytes: 5, width: 4, height: 3) }
+    eq("tied groups keep input order", Clusterer.cluster(ties, radius: 4).groups.map { $0.members[0] }, Array(0..<40))
     eq("empty input", Clusterer.cluster([], radius: 4).groups.count, 0)
 }
 
@@ -262,6 +266,13 @@ func testResolver() {
     var (r, _) = Resolver.resolve([input(1,
         claim("2021:03:07 14:22:31"), claim("2023:09:01 10:00:00"))])
     eq("earliest plausible claim wins", r[0].localTime, "2021:03:07 14:22:31")
+
+    // two copies with the same clock, only one saying its offset: the order they were
+    // read in must not decide whether the offset is kept (audit R3)
+    (r, _) = Resolver.resolve([input(1, claim("2021:03:07 14:22:31"), claim("2021:03:07 14:22:31", off: "+09:00"))])
+    eq("an offset on the second copy is kept", r[0].utcOffset, "+09:00")
+    (r, _) = Resolver.resolve([input(1, claim("2021:03:07 14:22:31", off: "+09:00"), claim("2021:03:07 14:22:31"))])
+    eq("as it is on the first", r[0].utcOffset, "+09:00")
 
     // implausible dates are rejected, not merely ranked low
     (r, _) = Resolver.resolve([input(1, claim("1975:01:01 00:00:00"), claim("2021:03:07 14:22:31"))])

@@ -133,7 +133,9 @@ enum Clusterer {
 
         var comps: [Int: [Int]] = [:]
         for i in 0..<vids.count { comps[ds.find(i), default: []].append(i) }
-        for (_, members) in comps {
+        // In the order of each group's first member, never the dictionary's: group
+        // order becomes cluster ids, and those break ties further on (audit R2).
+        for members in comps.values.sorted(by: { ($0.min() ?? 0) < ($1.min() ?? 0) }) {
             let ranked = members.sorted {
                 let a = vids[$0], b = vids[$1]
                 if a.pixels != b.pixels { return a.pixels > b.pixels }
@@ -146,7 +148,8 @@ enum Clusterer {
                                   wasted: wasted))
             r.longestChain = max(r.longestChain, members.count)
         }
-        r.groups.sort { $0.wasted > $1.wasted }
+        r.groups.sort { $0.wasted != $1.wasted ? $0.wasted > $1.wasted
+                                               : ($0.members.min() ?? 0) < ($1.members.min() ?? 0) }
         return r
     }
 
@@ -371,7 +374,9 @@ enum Clusterer {
         var comps: [Int: [Int]] = [:]
         for i in 0..<items.count { comps[ds.find(i), default: []].append(i) }
 
-        for (_, members) in comps {
+        // In the order of each group's first member, never the dictionary's: group
+        // order becomes cluster ids, and those break ties further on (audit R2).
+        for members in comps.values.sorted(by: { ($0.min() ?? 0) < ($1.min() ?? 0) }) {
             // Best copy: more pixels, then larger file (PLAN §7.1).
             let ranked = members.sorted {
                 let a = items[$0], b = items[$1]
@@ -392,7 +397,8 @@ enum Clusterer {
                                   method: method, wasted: wasted))
             r.longestChain = max(r.longestChain, members.count)
         }
-        r.groups.sort { $0.wasted > $1.wasted }
+        r.groups.sort { $0.wasted != $1.wasted ? $0.wasted > $1.wasted
+                                               : ($0.members.min() ?? 0) < ($1.members.min() ?? 0) }
         return r
     }
 }
