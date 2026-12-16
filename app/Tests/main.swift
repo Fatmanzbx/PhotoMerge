@@ -895,6 +895,26 @@ func testNamesAndSidecars() {
        .wall("2024:01:01 00:00:00", rule: "WhatsApp filename (date only)"))
     eq("an epoch-ms name is UTC", Names.claim("mmexport1500000000000.jpg"),
        .utc(1500000000.0, rule: "epoch filename (UTC)"))
+    // audit R4: a 12-hour clock, and an hour of one digit
+    eq("a screenshot taken in the evening", Names.claim("Screenshot 2024-03-05 at 11.05.10 PM.png"),
+       .wall("2024:03:05 23:05:10", rule: "filename"))
+    eq("with the narrow space macOS puts before PM", Names.claim("Screenshot 2024-03-05 at 9.08.07\u{202F}PM.png"),
+       .wall("2024:03:05 21:08:07", rule: "filename"))
+    eq("a morning hour of one digit", Names.claim("Screenshot 2024-03-05 at 9.08.07 AM.png"),
+       .wall("2024:03:05 09:08:07", rule: "filename"))
+    eq("midnight on a 12-hour clock", Names.claim("Screenshot 2024-03-05 at 12.01.02 AM.png"),
+       .wall("2024:03:05 00:01:02", rule: "filename"))
+    eq("noon on a 12-hour clock", Names.claim("Screenshot 2024-03-05 at 12.01.02 PM.png"),
+       .wall("2024:03:05 12:01:02", rule: "filename"))
+    eq("a 24-hour name is unchanged", Names.claim("Screenshot 2024-03-05 at 23.05.10.png"),
+       .wall("2024:03:05 23:05:10", rule: "filename"))
+    // audit R5: ten digits are a date only where an app is known to put one
+    eq("an epoch-seconds camera name", Names.claim("wx_camera_1500000000.jpg"),
+       .utc(1500000000.0, rule: "epoch filename (UTC)"))
+    eq("a name that is nothing but the number", Names.claim("1500000000.jpg"),
+       .utc(1500000000.0, rule: "epoch filename (UTC)"))
+    eq("an order number is not a date", Names.claim("invoice_1234567890.jpg"), nil)
+    eq("nor a number inside a title", Names.claim("ticket 1600000000 scan.jpg"), nil)
     eq("an ordinary number is not a date", Names.claim("IMG_2207.JPG"), nil)
     eq("an impossible date is not a date", Names.claim("IMG_20241399_250000.jpg"), nil)
     eq("a Takeout year folder", Names.folder("Photos from 2019/IMG_1.jpg").year, 2019)
