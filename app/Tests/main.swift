@@ -1274,6 +1274,67 @@ func testSaveAgain() {
     eq("which is still on disk", library().count, 1)
 }
 
+/// A scene with one thing in it that can be moved, saved at a chosen size and quality.
+func writeScene(_ url: URL, seed: Int, side: Int, quality: Double, subjectAt: Double, exifDate: String? = nil) {
+    let cs = CGColorSpaceCreateDeviceRGB()
+    guard let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+    var x = UInt64(seed &* 2654435761 &+ 7)
+    func r() -> CGFloat { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return CGFloat(x % 1000) / 1000 }
+    let s = CGFloat(side)
+    for _ in 0..<14 {
+        ctx.setFillColor(red: r(), green: r(), blue: r(), alpha: 1)
+        ctx.fill(CGRect(x: r() * s, y: r() * s, width: r() * s * 0.6, height: r() * s * 0.6))
+    }
+    ctx.setFillColor(red: 0.95, green: 0.2, blue: 0.1, alpha: 1)
+    ctx.fillEllipse(in: CGRect(x: CGFloat(subjectAt) * s, y: 0.45 * s, width: 0.12 * s, height: 0.12 * s))
+    guard let img = ctx.makeImage(),
+          let d = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
+    var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+    if let exifDate { props[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifDateTimeOriginal: exifDate] }
+    CGImageDestinationAddImage(d, img, props as CFDictionary)
+    CGImageDestinationFinalize(d)
+}
+
+/// Alike on the whole but different in one place is asked about, not merged — and a
+/// copy that was only re-encoded or resized still merges without asking (audit D3).
+func testLocalDifference() {
+    print("\nalike on the whole, different in one place")
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-local-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func thumb(_ name: String) -> [UInt8]? {
+        Extractor.extract(dir.appendingPathComponent(name), isImage: true)?.thumb.map { [UInt8]($0) }
+    }
+    let when = "2022:05:05 10:00:00"
+    for seed in 1...4 {
+        writeScene(dir.appendingPathComponent("o\(seed).jpg"), seed: seed, side: 1600, quality: 0.92, subjectAt: 0.30, exifDate: when)
+        writeScene(dir.appendingPathComponent("q\(seed).jpg"), seed: seed, side: 1600, quality: 0.30, subjectAt: 0.30, exifDate: when)
+        writeScene(dir.appendingPathComponent("s\(seed).jpg"), seed: seed, side: 400, quality: 0.60, subjectAt: 0.30, exifDate: when)
+        writeScene(dir.appendingPathComponent("m\(seed).jpg"), seed: seed, side: 1600, quality: 0.92, subjectAt: 0.36, exifDate: when)
+        guard let o = thumb("o\(seed).jpg"), let q = thumb("q\(seed).jpg"), let s = thumb("s\(seed).jpg"),
+              let m = thumb("m\(seed).jpg") else { check("thumbs \(seed)", false); continue }
+        eq("scene \(seed): a heavily re-encoded copy still merges", Clusterer.verify(o, q), .confirm)
+        eq("scene \(seed): a small resized copy still merges", Clusterer.verify(o, s), .confirm)
+        check("scene \(seed): the whole-frame mean cannot see the subject move", Clusterer.measure(o, m).hi <= Clusterer.confirmMAE)
+        eq("scene \(seed): the same second, the subject moved — asked, not merged", Clusterer.verify(o, m), .review)
+    }
+    // through the cascade: found, and put to the person rather than dropped
+    func item(_ id: Int, _ name: String) -> Clusterer.Item? {
+        guard let f = Extractor.extract(dir.appendingPathComponent(name), isImage: true) else { return nil }
+        return Clusterer.Item(id: id, sha: f.sha256, pixel: f.pixelHash, dhash: f.dhash64, bytes: 1, width: f.width, height: f.height,
+                              thumb: f.thumb.map { [UInt8]($0) }, capturedAt: f.capturedAt)
+    }
+    if let a = item(1, "o1.jpg"), let b = item(2, "q1.jpg"), let c = item(3, "m1.jpg") {
+        let r = Clusterer.cluster([a, b, c], radius: 8)
+        eq("the re-encode joins its original; the moved frame stays its own", r.groups.map(\.members.count).sorted(), [1, 2])
+        check("and the moved frame is on the list to be decided",
+              r.pairs.contains { $0.outcome == .variant && ($0.a == 3 || $0.b == 3) })
+        let said = Clusterer.cluster([a, b, c], radius: 8, decisions: [Clusterer.PairKey(1, 3): true])
+        eq("a person who says they are the same has them merged", said.groups.count, 1)
+    } else { check("items", false) }
+}
+
 func testAct() {
     print("\nwriting a merged copy")
     guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
@@ -1787,6 +1848,23 @@ if args.count > 1, args[1] == "resume" {
     print("zone: tag \(s.zoneFromTag) · derived \(s.zoneDerived) · place \(s.zoneFromPlace) · neighbour \(s.zoneFromNeighbour) · yours \(s.zoneFromYou)  → \(s.zoned * 100 / n)% zoned")
     exit(0)
 }
+// `cells <a> <b> [<a> <b> …]` — what the matcher measures between two stills (a diagnostic)
+if args.count > 3, args[1] == "cells" {
+    var i = 2
+    while i + 1 < args.count {
+        let fa = Extractor.extract(URL(fileURLWithPath: args[i]), isImage: true)
+        let fb = Extractor.extract(URL(fileURLWithPath: args[i + 1]), isImage: true)
+        if let ta = fa?.thumb.map({ [UInt8]($0) }), let tb = fb?.thumb.map({ [UInt8]($0) }) {
+            let m = Clusterer.measure(ta, tb)
+            let d = ((fa?.dhash64 ?? 0) ^ (fb?.dhash64 ?? 0)).nonzeroBitCount
+            print(String(format: "dhash %2d  hi %5.2f  lo %5.2f  worst %6.2f  %@  %@  |  %@", d, m.hi, m.lo, Clusterer.worstCell(ta, tb),
+                         "\(Clusterer.verify(ta, tb))", fa?.pixelHash == fb?.pixelHash ? "same-pixels" : "-",
+                         (args[i + 1] as NSString).lastPathComponent))
+        } else { print("unreadable: \(args[i]) \(args[i + 1])") }
+        i += 2
+    }
+    exit(0)
+}
 // `vdet <file>` — is video fingerprinting deterministic? (a diagnostic)
 if args.count > 2, args[1] == "vdet" {
     let u = URL(fileURLWithPath: args[2])
@@ -1996,6 +2074,7 @@ testCompanions()
 testExifTool()
 testAct()
 testSaveAgain()
+testLocalDifference()
 testAudit()
 testManual()
 testGuide()

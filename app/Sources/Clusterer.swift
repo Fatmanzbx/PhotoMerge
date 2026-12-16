@@ -44,6 +44,27 @@ enum Clusterer {
         return out
     }
 
+    /// The largest mean difference over any one cell of an 8×8 grid laid on two 64×64
+    /// buffers. A re-encode or a resize spreads its small errors over the whole frame;
+    /// two different screenshots, two pages, a moved subject or an added caption differ
+    /// a great deal in one place and hardly at all elsewhere — which the whole-frame
+    /// mean cannot see.
+    static func worstCell(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        guard a.count == 64 * 64, b.count == a.count else { return 255 }
+        var worst = 0
+        for cy in 0..<8 {
+            for cx in 0..<8 {
+                var sum = 0
+                for y in 0..<8 { for x in 0..<8 {
+                    let i = (cy * 8 + y) * 64 + cx * 8 + x
+                    sum += abs(Int(a[i]) - Int(b[i]))
+                } }
+                worst = max(worst, sum)
+            }
+        }
+        return Double(worst) / 64
+    }
+
     enum Verdict: Equatable { case confirm, reject, review }
 
     // MARK: - tier D, video
@@ -98,7 +119,7 @@ enum Clusterer {
                     guard sameRecording(v, w) else { r.rejected += 1; continue }
                     // one more gate: the middle frame must survive the slope test too
                     if let ta = v.thumb, let tb = w.thumb {
-                        switch verify(ta, tb) {
+                        switch verify(ta, tb, local: false) {
                         case .confirm: break
                         case .review:  r.needsReview += 1; continue
                         case .reject:  r.rejected += 1; continue
@@ -144,12 +165,24 @@ enum Clusterer {
         (mae(a, b), mae(shrink(a, from: 64, to: 16), shrink(b, from: 64, to: 16)))
     }
 
-    static func verify(_ a: [UInt8], _ b: [UInt8]) -> Verdict {
+    /// The most any one cell of the frame may differ in a pair merged without asking.
+    /// Measured on drawn photographs and screenshots re-encoded down to quality 30 and
+    /// resized down to 320 px: no true copy exceeded 3.0. A burst frame whose subject
+    /// had moved, which the whole-frame mean confirmed at under 2, scored 8.5 to 47.
+    static let confirmWorstCell = 6.0
+
+    /// `local: false` leaves the worst-cell test out. Videos use that: a pair of clips
+    /// sent to review has nowhere to be shown yet, and would simply go unmerged.
+    static func verify(_ a: [UInt8], _ b: [UInt8], local: Bool = true) -> Verdict {
         let (hi, lo) = measure(a, b)
         let slope = hi - lo
         if slope > maxSlope { return .reject }          // different photographs
-        if hi <= confirmMAE { return .confirm }         // one photograph, re-encoded
-        return .review                                 // flat but not identical: a grade
+        if hi > confirmMAE { return .review }           // flat but not identical: a grade
+        // Alike on the whole, but one part of the frame is not the same: something
+        // moved, or was added. Never rejected on this alone — the pair is put to the
+        // person, so nothing that was found before goes unfound (audit D3).
+        if local, worstCell(a, b) > confirmWorstCell { return .review }
+        return .confirm                                 // one photograph, re-encoded
     }
 
     /// Separation guard, before any pixel comparison (INHERITED §2.10).
