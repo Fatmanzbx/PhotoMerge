@@ -167,10 +167,12 @@ final class Engine: ObservableObject {
 
     // MARK: the run
 
-    func analyse() {
+    /// `keepNotice`: the rescan after a move or an undo keeps what that run reported —
+    /// it used to be replaced by "Nothing was written", right after 1122 files moved.
+    func analyse(keepNotice: Bool = false) {
         guard let c = catalog, task == nil else { return }
         progress = Progress(stage: "scanning", running: true)
-        notice = nil
+        if !keepNotice { notice = nil }
         stop = Ingest.Stop()
         let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
@@ -669,6 +671,19 @@ final class Engine: ObservableObject {
         refreshActSummary()
     }
 
+    /// PM_TRASH: a folder standing in for the Trash, so the app's own Trash path can be
+    /// tried on a test library without touching the real one. Unset, the real Trash.
+    nonisolated static let testTrash = ProcessInfo.processInfo.environment["PM_TRASH"].map { URL(fileURLWithPath: $0) }
+    nonisolated static func trashItem(_ u: URL) throws -> URL {
+        guard let t = testTrash else { return try Tidy.systemTrashItem(u) }
+        var dest = t.appendingPathComponent(u.lastPathComponent); var n = 1
+        while FileManager.default.fileExists(atPath: dest.path) {
+            n += 1; dest = t.appendingPathComponent("\(u.deletingPathExtension().lastPathComponent) \(n).\(u.pathExtension)")
+        }
+        try FileManager.default.moveItem(at: u, to: dest); return dest
+    }
+    nonisolated static func trashFolder(_ u: URL) -> URL? { testTrash ?? Tidy.systemTrash(u) }
+
     func startWrite() {
         guard let c = catalog, let root = outputRoot, task == nil, actError == nil,
               actOtherLibrary == nil || actReplacing else { return }
@@ -681,7 +696,8 @@ final class Engine: ObservableObject {
             var err: String? = nil
             do {
                 report = try Act.run(c, root: root, options: opts, mode: mode, replacing: replacing,
-                                     workers: Engine.workers, stop: stop) { d, t in
+                                     workers: Engine.workers, stop: stop,
+                                     trash: Engine.trashItem, trashFolder: Engine.trashFolder) { d, t in
                     Task { @MainActor in self?.progress.done = d; self?.progress.total = t }
                 }
             } catch { err = "\(error)" }
@@ -715,7 +731,7 @@ final class Engine: ObservableObject {
                 }
                 self.refreshActSummary()
                 // the folders have changed under the catalog: read them again
-                if let r = report, mode.move, r.moved + r.released + r.extras.moved > 0 { self.loadTidy(); self.analyse() }
+                if let r = report, mode.move, r.moved + r.released + r.extras.moved > 0 { self.loadTidy(); self.analyse(keepNotice: true) }
             }
         }
     }
@@ -736,10 +752,12 @@ final class Engine: ObservableObject {
                 self.notice = "Removed \(u.removed) written file\(u.removed == 1 ? "" : "s")"
                     + (u.keptChanged > 0 ? "; kept \(u.keptChanged) you have changed since" : "")
                     + (u.movedBack > 0 ? "; moved \(u.movedBack) back where \(u.movedBack == 1 ? "it" : "they") came from" : "")
-                    + (u.onlyCopies > 0 ? "; kept \(u.onlyCopies) whose originals are gone" : "") + "."
+                    + (u.onlyCopies > 0 ? "; kept \(u.onlyCopies) whose originals are gone — put them back from the Trash, then Undo again" : "")
+                    + (u.unparked > 0 ? "; \(u.unparked) look-alike\(u.unparked == 1 ? "" : "s") put back" : "")
+                    + (u.stillParked > 0 ? "; \(u.stillParked) look-alike\(u.stillParked == 1 ? " stays" : "s stay") in the folder beside the library" : "") + "."
                 self.actReport = nil
                 self.refreshActSummary()
-                if u.movedBack > 0 { self.analyse() }
+                if u.movedBack + u.unparked > 0 { self.analyse(keepNotice: true) }
             }
         }
     }
@@ -810,7 +828,7 @@ final class Engine: ObservableObject {
         stop = Ingest.Stop()
         let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = Tidy.run(c, stop: stop) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
+            let r = Tidy.run(c, stop: stop, trash: Engine.trashItem, trashFolder: Engine.trashFolder) { d, t in Task { @MainActor in self?.progress.done = d; self?.progress.total = t } }
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
@@ -823,7 +841,7 @@ final class Engine: ObservableObject {
                     self.undoTick += 1
                 }
                 self.loadTidy()
-                self.analyse()        // the moved files are gone from their folders: rescan and regroup
+                self.analyse(keepNotice: true)   // the moved files are gone from their folders: rescan and regroup
             }
         }
     }
@@ -835,7 +853,7 @@ final class Engine: ObservableObject {
         stop = Ingest.Stop()
         let stop = self.stop
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = Tidy.restore(c, stop: stop)
+            let r = Tidy.restore(c, stop: stop, trashFolder: Engine.trashFolder)
             await MainActor.run {
                 guard let self else { return }
                 self.progress.running = false; self.progress.stage = "done"; self.task = nil
@@ -843,7 +861,7 @@ final class Engine: ObservableObject {
                     + (r.occupied > 0 ? "; \(r.occupied) could not go back because a file now has that name" : "")
                     + (r.missing > 0 ? "; \(r.missing) were no longer in the Trash" : "") + "."
                 self.loadTidy()
-                self.analyse()
+                self.analyse(keepNotice: true)
             }
         }
     }
@@ -1264,7 +1282,10 @@ final class Engine: ObservableObject {
         s.duplicates = c.scalarInt("SELECT COUNT(*) FROM member WHERE role='duplicate';")
         s.wastedBytes = c.scalarInt("SELECT COALESCE(SUM(wasted),0) FROM cluster;")
         // from `resolution` — what the resolver decided, not what a file happened to claim
-        s.dated   = c.scalarInt("SELECT COUNT(*) FROM resolution WHERE local_time IS NOT NULL;")
+        // A file's modified date is not a capture date: such a photo is filed under
+        // Undated, so it must not count as dated either ("100% dated" beside "23
+        // without a date" on a real test set).
+        s.dated   = c.scalarInt("SELECT COUNT(*) FROM resolution WHERE local_time IS NOT NULL AND time_source NOT LIKE 'mtime%';")
         s.zoned   = c.scalarInt("SELECT COUNT(*) FROM resolution WHERE utc_offset IS NOT NULL;")
         s.located = c.scalarInt("SELECT COUNT(*) FROM resolution WHERE lat IS NOT NULL;")
         s.inferredPlace = c.scalarInt("SELECT COUNT(*) FROM resolution WHERE place_source NOT IN ('measured','sidecar GPS','none');")

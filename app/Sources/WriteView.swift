@@ -199,6 +199,7 @@ struct WriteView: View {
                             Text("Places read from a file or its sidecar are always written. A file's own GPS is never replaced.")
                                 .font(.system(size: 15)).foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)   // switches line up at the right
                     }
                     Toggle(isOn: Binding(get: { engine.actOptions.writeInferredZones },
                                          set: { var o = engine.actOptions; o.writeInferredZones = $0; engine.setActOptions(o) })) {
@@ -207,6 +208,7 @@ struct WriteView: View {
                             Text("Timezones read from the file, derived exactly, or chosen by you are always written.")
                                 .font(.system(size: 15)).foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)   // switches line up at the right
                     }
                 }
                 .toggleStyle(.switch)
@@ -215,8 +217,17 @@ struct WriteView: View {
         }
     }
 
+    /// Everything is written and nothing is waiting: no "Continue moving…" to press.
+    private var allDone: Bool {
+        engine.writtenCount > 0 && (engine.actSummary?.photographs ?? 0) == 0 && !engine.progress.running
+    }
+
     private var actions: some View {
         HStack(spacing: D.Space.m) {
+            if allDone {
+                Label("Everything is in the library", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 18, weight: .medium)).foregroundStyle(D.keep)
+            } else {
             Button {
                 if engine.actMode.move { confirmMove = true } else { engine.startWrite() }
             } label: {
@@ -232,6 +243,7 @@ struct WriteView: View {
                        role: .destructive) { engine.startWrite() }
                 Button("Cancel", role: .cancel) {}
             } message: { Text(moveDetail) }
+            }
 
             if let r = engine.outputRoot, engine.writtenCount > 0 {
                 Button("Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: r)) }
@@ -242,7 +254,9 @@ struct WriteView: View {
                     Button("Keep") { confirmUndo = false }
                 } else {
                     Button("Undo…") { confirmUndo = true }
-                        .help("Removes the files this wrote — only those still exactly as written. Your originals are not involved.")
+                        .help(engine.writtenCount > 0 && engine.stats.assets == 0
+                              ? "Photos moved in unchanged go back where they came from. A rewritten copy is removed only while its original is back in place — put originals back from the Trash first."
+                              : "Removes the files this wrote — only those still exactly as written. Your originals are not involved.")
                         .disabled(engine.progress.running)
                 }
             }

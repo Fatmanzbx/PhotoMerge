@@ -89,6 +89,10 @@ final class Catalog {
         -- Duplicates moved to the Trash by Tidy, and where each went, to put back.
         CREATE TABLE IF NOT EXISTS trashed(file_id INTEGER PRIMARY KEY, sha TEXT, original TEXT NOT NULL, trash_path TEXT NOT NULL, at REAL NOT NULL);
 
+        -- Look-alikes a move set aside beside the library, and where each came from,
+        -- so Undo can put them back. Written before the file moves.
+        CREATE TABLE IF NOT EXISTS parked(path TEXT PRIMARY KEY, original TEXT NOT NULL, root TEXT NOT NULL, sha TEXT, partner TEXT, partner_sha TEXT, at REAL NOT NULL);
+
         -- A day and/or place a person typed in for a photograph that had none.
         CREATE TABLE IF NOT EXISTS manual_fact(sha TEXT PRIMARY KEY, day TEXT, lat REAL, lon REAL, set_at REAL NOT NULL);
 
@@ -157,6 +161,7 @@ final class Catalog {
             "CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
             "CREATE TABLE IF NOT EXISTS keeper(sha TEXT PRIMARY KEY, chosen_at REAL NOT NULL);",
             "CREATE TABLE IF NOT EXISTS trashed(file_id INTEGER PRIMARY KEY, sha TEXT, original TEXT NOT NULL, trash_path TEXT NOT NULL, at REAL NOT NULL);",
+            "CREATE TABLE IF NOT EXISTS parked(path TEXT PRIMARY KEY, original TEXT NOT NULL, root TEXT NOT NULL, sha TEXT, partner TEXT, partner_sha TEXT, at REAL NOT NULL);",
             "CREATE TABLE IF NOT EXISTS manual_fact(sha TEXT PRIMARY KEY, day TEXT, lat REAL, lon REAL, set_at REAL NOT NULL);",
             """
             CREATE TABLE IF NOT EXISTS place_rule(

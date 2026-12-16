@@ -285,12 +285,12 @@ struct ReviewList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: D.Space.l) {
-                Text("These look like one shot, edited: the same instant and the same frame, but a different crop, colour or exposure. Whether an edit is the same photograph is your call — the app never merges these on its own.")
+                Text("Pairs that may be one photo: an edit, another format, or a frame of a burst. The app never merges these on its own — say for each.")
                     .font(.system(size: 18)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 640, alignment: .leading)
                 if engine.reviewPairs.contains(where: \.isVideo) {
-                    Text("Video clips are here too. Two different files of the same length that look alike are usually one recording saved twice — but the app compares only three frames, and a fixed camera filming two events looks the same to it. Play both, then say.")
+                    Text("For video clips the app compares only three frames: play both before you say.")
                         .font(.system(size: 18)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 640, alignment: .leading)
@@ -307,23 +307,23 @@ struct ReviewCard: View {
     let pair: Engine.ReviewPair
 
     var body: some View {
+        // Photos on the left, the question on the right: stacked, a card was taller
+        // than the list at the default window size and its buttons sat out of sight.
         Card {
-            VStack(alignment: .leading, spacing: D.Space.m) {
-                HStack(alignment: .top, spacing: D.Space.l) {
-                    side(pair.a)
-                    side(pair.b)
-                }
+            HStack(alignment: .top, spacing: D.Space.l) {
+                side(pair.a)
+                side(pair.b)
+                VStack(alignment: .leading, spacing: D.Space.m) {
                 Text(explanation)
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: D.Space.s) {
+                VStack(alignment: .leading, spacing: D.Space.s) {
                     if pair.decided {
                         Label(pair.outcome == .youSame ? (pair.isVideo ? "You said: the same recording" : "You said: the same photograph")
                                                        : (pair.isVideo ? "You said: different recordings" : "You said: different photographs"),
                               systemImage: "checkmark.circle.fill")
                             .font(.system(size: 18).weight(.medium))
                             .foregroundStyle(D.keep)
-                        Spacer()
                         Button("Undo") { engine.decide(pair, same: nil) }
                     } else {
                         Button { engine.decide(pair, same: true) } label: {
@@ -333,17 +333,18 @@ struct ReviewCard: View {
                         Button { engine.decide(pair, same: false) } label: {
                             Label("Different — keep both", systemImage: "square.split.2x1")
                         }
-                        Spacer()
                     }
                 }
                 .disabled(engine.progress.running)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
 
     private func side(_ s: Engine.ReviewPair.Side) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Thumb(path: s.path, side: 200)
+            Thumb(path: s.path, side: 180)
                 .overlay(alignment: .topLeading) {
                     if !pair.decided || pair.outcome == .youSame, s.id == keeps.id {
                         Badge(text: pair.decided ? "KEPT" : "WOULD KEEP", color: D.keep)
@@ -353,7 +354,7 @@ struct ReviewCard: View {
                 }
             Text((s.path as NSString).lastPathComponent)
                 .font(.system(size: 20, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                .frame(width: 200, alignment: .leading)
+                .frame(width: 180, alignment: .leading)
             Text("\(s.w)×\(s.h) · \(byteString(s.bytes))" + (s.seconds.map { String(format: " · %.1f s", $0) } ?? ""))
                 .font(.system(size: 18)).monospacedDigit().foregroundStyle(.secondary)
             if let t = s.capturedAt {

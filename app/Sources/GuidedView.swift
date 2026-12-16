@@ -63,6 +63,7 @@ struct StepBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
+        HStack(spacing: 0) {
             ForEach(Guide.Step.allCases) { s in
                 if s != .add {
                     Capsule().fill(done(Guide.Step(rawValue: s.rawValue - 1)!) ? AnyShapeStyle(D.keep.opacity(0.45)) : AnyShapeStyle(Color.primary.opacity(0.08)))
@@ -111,12 +112,13 @@ struct StepBar: View {
         }
         .padding(.vertical, D.Space.m)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .trailing) {
+            // beside the steps, never over them: at a narrow window it covered "Save"
             Button { engine.advanced = true } label: {
                 Label("All panes", systemImage: "sidebar.left").font(.system(size: 15))
             }
             .buttonStyle(.borderless).foregroundStyle(.secondary)
             .help("Every pane and setting, with a sidebar (⌥⌘A). The same app, nothing tucked away.")
+            .fixedSize()
             .padding(.trailing, D.Space.l)
         }
         .background(.bar)
@@ -343,12 +345,13 @@ struct DuplicatesStep: View {
         return engine.progress.running ? "Looking for duplicates…" : "No duplicate copies found"
     }
     private var detail: String {
-        "The best copy of each photo is kept — the most pixels, then the largest file — and it takes its date, time zone and place from all its copies together, so nothing known about a photo is lost with the extras. Nothing is removed until you save. Open a group to see why, or to keep a different copy."
-            + (engine.undecidedEdits > 0 ? " Look-alikes the app would not decide on its own are under Edited copies." : "")
+        // Kept to two lines: at the default window size a longer heading left no room
+        // for a single review card. The keep rule is in each group, and in Help.
+        "Each photo keeps its best copy and gathers its date, time zone and place from all its copies. Nothing is removed until you save."
     }
     private var footerNote: String? {
         let n = engine.undecidedEdits
-        if n > 0 { return "\(n) edited cop\(n == 1 ? "y" : "ies") — one shot, edited — need\(n == 1 ? "s" : "") your say: the same photo, or two?" }
+        if n > 0 { return "\(n) pair\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") your say: the same photo, or two?" }
         if engine.stats.duplicates > 0 { return "Extra copies are left out of a clean library, or moved to the Trash by Tidy." }
         return nil
     }
@@ -567,10 +570,17 @@ struct SaveStep: View {
 
     private var summary: String {
         let s = engine.stats, m = engine.missing
+        // after a complete move the folders read are empty: say where the photos are
+        if s.assets == 0, engine.writtenCount > 0, let r = engine.outputRoot {
+            return "\(engine.writtenCount.formatted()) files are in \((r as NSString).lastPathComponent). Nothing is left to save."
+        }
         var t = "\(s.assets.formatted()) photo\(s.assets == 1 ? "" : "s")"
         if s.duplicates > 0 { t += ", \(s.duplicates.formatted()) extra cop\(s.duplicates == 1 ? "y" : "ies") to leave out" }
         t += " · \(s.pctDated)% dated · \(s.pctLocated)% placed."
-        if m.either > 0 { t += " \(m.either.formatted()) left without a date or place go under Undated, keeping their names." }
+        // Only an undated photo goes under Undated; one with a date and no place is
+        // filed by its date like the rest (the line used to count both).
+        if m.date > 0 { t += " \(m.date.formatted()) without a date go under Undated, keeping their names." }
+        if m.place > 0 { t += " \(m.place.formatted()) without a place are filed by date, with no place written." }
         return t
     }
 

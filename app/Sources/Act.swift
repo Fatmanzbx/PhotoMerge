@@ -990,6 +990,8 @@ enum Act {
                 while fm.fileExists(atPath: dest) {
                     dest = (folder as NSString).appendingPathComponent((name as NSString).deletingPathExtension + " \(k)." + (name as NSString).pathExtension); k += 1
                 }
+                // recorded first: a crash after this leaves a row Undo can settle either way
+                noteParked(c, dest, original: cand.path, root: root, sha: cand.sha, partner: cand.keptID)
                 if renamex_np(cand.path, dest, UInt32(RENAME_EXCL)) == 0 { done = true; break }
                 if errno == EEXIST { continue }
                 if errno == EXDEV || errno == ENOTSUP {
@@ -1007,6 +1009,54 @@ enum Act {
         }
         report.extras.left = max(0, report.extras.left - report.parked)
         report.extras.leftBytes = max(0, report.extras.leftBytes - report.parkedBytes)
+    }
+
+    /// `partner`: the file id of the photograph it resembles, whose original — path and
+    /// content — is recorded with it.
+    static func noteParked(_ c: Catalog, _ path: String, original: String, root: String, sha: String?, partner: Int) {
+        try? c.transaction {
+            let st = try c.prepare("""
+                INSERT OR REPLACE INTO parked(path, original, root, sha, partner, partner_sha, at)
+                SELECT ?, ?, ?, ?, f.path, f.sha256, ? FROM file f WHERE f.id = ?;
+                """)
+            st.bind(1, path).bind(2, original).bind(3, canonicalRoot(root)).bind(4, sha)
+              .bind(5, Date().timeIntervalSince1970).bind(6, partner).done(); st.finalize()
+        }
+    }
+
+    /// Put parked look-alikes back where they came from — each only while it is still
+    /// the same file, nothing has taken its old place, and the photograph it resembles
+    /// is back in its folder too. Without that partner a look-alike back in the folders
+    /// would be read as a photograph of its own and copied in at the next save (review
+    /// 3, 5). Whatever cannot go back stays parked, and its record with it.
+    static func unpark(_ c: Catalog, root givenRoot: String, stop: Ingest.Stop) -> (back: Int, left: Int) {
+        let root = canonicalRoot(givenRoot), fm = FileManager.default
+        var rows: [(String, String, String?, String?, String?)] = []
+        if let st = try? c.prepare("SELECT path, original, sha, partner, partner_sha FROM parked WHERE root = ?;") {
+            st.bind(1, root)
+            while st.step() { rows.append((st.text(0) ?? "", st.text(1) ?? "", st.text(2), st.text(3), st.text(4))) }
+            st.finalize()
+        }
+        var back = 0, left = 0
+        func drop(_ p: String) {
+            try? c.transaction { let st = try c.prepare("DELETE FROM parked WHERE path = ?;"); st.bind(1, p).done(); st.finalize() }
+        }
+        for (path, original, sha, partner, partnerSha) in rows {
+            if stop.isSet { break }
+            guard fm.fileExists(atPath: path) else {
+                // never moved (a crash before the rename), or the person dealt with it
+                drop(path); continue
+            }
+            guard let partner, originalExists(partner, sha: partnerSha),
+                  !fm.fileExists(atPath: original), Extractor.shaOfFile(path) == sha else { left += 1; continue }
+            try? fm.createDirectory(atPath: (original as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            if renamex_np(path, original, UInt32(RENAME_EXCL)) == 0 { back += 1; drop(path) } else { left += 1 }
+        }
+        let folder = parkFolder(root)
+        if (try? fm.contentsOfDirectory(atPath: folder))?.filter({ !$0.hasPrefix(".") }).isEmpty == true {
+            try? fm.removeItem(atPath: folder)
+        }
+        return (back, left)
     }
 
     static func record(_ c: Catalog, _ fileID: Int, state: String, error: String? = nil,
@@ -1033,7 +1083,8 @@ enum Act {
 
     // MARK: undo
 
-    struct UndoReport { var removed = 0, keptChanged = 0, missing = 0, onlyCopies = 0, movedBack = 0 }
+    struct UndoReport { var removed = 0, keptChanged = 0, missing = 0, onlyCopies = 0, movedBack = 0
+                        var unparked = 0, stillParked = 0 }
 
     /// Remove what was written — only files that are still exactly what was written,
     /// and only while the original each was made from is still on disk. A file changed
@@ -1090,6 +1141,9 @@ enum Act {
                 try? fm.removeItem(atPath: cur); cur = (cur as NSString).deletingLastPathComponent
             }
         }
+        // look-alikes set aside by the move go back where they were (found on real
+        // photographs: Undo left 113 of them in the parked folder)
+        (r.unparked, r.stillParked) = unpark(c, root: root, stop: stop)
         return r
     }
 

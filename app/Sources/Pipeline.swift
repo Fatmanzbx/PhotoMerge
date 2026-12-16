@@ -154,10 +154,19 @@ enum Pipeline {
                 insert(g.method, wasted, g.members.enumerated().map { n, m in
                     let it = items[m]
                     let whole = g.members.contains { items[$0].damaged } && !it.damaged
+                    // the first rule in the keep order that set it apart from the runner-up
+                    let why: String = {
+                        guard g.members.count > 1 else { return "most pixels in this group" }
+                        let r = items[g.members[1]]
+                        if it.pixels != r.pixels { return "most pixels in this group" }
+                        if it.hasCamera != r.hasCamera { return "as many pixels as another copy, and it names the camera" }
+                        if it.firstHand != r.firstHand { return "as many pixels as another copy, in the format the photo was taken in" }
+                        return "as many pixels as another copy, and the larger file"
+                    }()
                     return (it.id, n == 0
                         ? (h.byYou && g.members.count > 1 ? "kept: you chose this copy"
                            : whole ? "kept: \(it.width)×\(it.height), \(it.bytes / 1024) KB — the whole file; another copy is cut short"
-                           : "kept: \(it.width)×\(it.height), \(it.bytes / 1024) KB — most pixels in this group")
+                           : "kept: \(it.width)×\(it.height), \(it.bytes / 1024) KB — \(why)")
                         : it.damaged ? "duplicate: this file is cut short — part of it is missing"
                         : "duplicate: " + describe(g.method))
                 }, companions: comp)

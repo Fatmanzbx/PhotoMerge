@@ -10,7 +10,7 @@ struct TidyView: View {
         Card {
             VStack(alignment: .leading, spacing: D.Space.m) {
                 if p.candidates.isEmpty && p.inPhotosLibrary == 0 && p.richer == 0 {
-                    Label(engine.tidied > 0 ? "All extra copies are in the Trash." : "There are no extra copies to move.",
+                    Label(engine.tidied > 0 ? "No extra copies are left to move." : "There are no extra copies to move.",
                           systemImage: "checkmark.circle.fill").foregroundStyle(D.keep)
                 } else if !p.candidates.isEmpty {
                     Text("\(p.candidates.count) extra cop\(p.candidates.count == 1 ? "y" : "ies") · \(byteString(p.bytes))")
@@ -47,7 +47,7 @@ struct TidyView: View {
                 if engine.tidied > 0 {
                     Divider()
                     HStack {
-                        Text("\(engine.tidied) moved to the Trash so far").font(.system(size: 18)).foregroundStyle(.secondary)
+                        Text("\(engine.tidied) file\(engine.tidied == 1 ? "" : "s") put in the Trash by PhotoMerge — extra copies, and originals of a move").font(.system(size: 18)).foregroundStyle(.secondary)
                         Spacer()
                         Button("Put them all back") { engine.putBack() }.disabled(engine.progress.running)
                     }

@@ -48,7 +48,9 @@ struct PhotoMergeApp: App {
                     }
                 }
         }
-
+        // Opens taller than the minimum where the screen allows: the review cards and
+        // the Save step both need the height. A 13-inch MacBook Air has 956 points.
+        .defaultSize(width: 1100, height: 800)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             AppCommands(engine: engine)

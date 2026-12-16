@@ -1869,6 +1869,34 @@ func testMove() {
         return (dir, src, out, c)
     }
 
+    // originals to the Trash, put back, then Undo: everything where it was (found
+    // driving the app on real photographs: Undo left the look-alikes parked)
+    do {
+        guard let (dir, src, out, c) = setUp("trash-undo") else { check("opens", false); return }
+        defer { try? fm.removeItem(at: dir) }
+        let trash = dir.appendingPathComponent("trash")
+        try? fm.createDirectory(at: trash, withIntermediateDirectories: true)
+        let toTrash: (URL) throws -> URL = { u in
+            let d = trash.appendingPathComponent(UUID().uuidString + "-" + u.lastPathComponent)
+            try fm.moveItem(at: u, to: d); return d
+        }
+        let before = jpgs(src)
+        let r = try? Act.run(c, root: out.path, mode: Act.Mode(move: true, removal: .trash), workers: 2,
+                             trash: toTrash, trashFolder: { _ in trash })
+        eq("moved: the source is empty", jpgs(src), [])
+        eq("one look-alike parked", r?.parked, 1)
+        let back = Tidy.restore(c, trashFolder: { _ in trash })
+        eq("every original comes back from the Trash", back.restored, 3)
+        let u = Act.undo(c, root: out.path)
+        eq("the rewritten copies are removed, their originals being back", u.removed, 2)
+        eq("the renamed one moves back", u.movedBack, 1)
+        eq("the look-alike is put back too", u.unparked, 1)
+        eq("the source is exactly as it was", jpgs(src), before)
+        eq("the library is empty", jpgs(out), [])
+        check("and the parked folder is gone", !fm.fileExists(atPath: Act.parkFolder(Act.canonicalRoot(out.path))))
+        eq("no parked record is left", c.scalarInt("SELECT COUNT(*) FROM parked;"), 0)
+    }
+
     // removing originals once their copy is verified
     do {
         guard let (dir, src, out, c) = setUp("delete") else { check("opens", false); return }
@@ -1906,6 +1934,8 @@ func testMove() {
         eq("the file that was only renamed goes back where it was", u.movedBack, 1)
         check("under its own name", fm.fileExists(atPath: src.appendingPathComponent("b.jpg").path))
         eq("the two rewritten ones stay: they are the photographs now", u.onlyCopies, 2)
+        eq("the look-alike stays parked: the photograph it resembles is gone for good", u.stillParked, 1)
+        eq("so nothing is put back", u.unparked, 0)
         eq("and are still on disk", jpgs(out).count, 2)
 
         // a rescan forgets the originals; saving again keeps what is there
