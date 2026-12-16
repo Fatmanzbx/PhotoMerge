@@ -24,7 +24,8 @@ enum Pipeline {
     static func imageItems(_ c: Catalog) -> [Clusterer.Item] {
         var items: [Clusterer.Item] = []
         if let st = try? c.prepare("""
-            SELECT id, sha256, pixel_hash, dhash64, size, width, height, thumb, captured_at, intact
+            SELECT id, sha256, pixel_hash, dhash64, size, width, height, thumb, captured_at, intact,
+                   COALESCE(make, model) IS NOT NULL, lower(mime)
             FROM file WHERE state='extracted' AND kind='image' ORDER BY id;
             """) {
             while st.step() {
@@ -33,7 +34,8 @@ enum Pipeline {
                                             bytes: st.int(4), width: st.int(5), height: st.int(6),
                                             thumb: st.blob(7).map { [UInt8]($0) },
                                             capturedAt: st.text(8),
-                                            damaged: !st.isNull(9) && st.int(9) == 0))
+                                            damaged: !st.isNull(9) && st.int(9) == 0,
+                                            hasCamera: st.int(10) != 0, mime: st.text(11)))
             }
             st.finalize()
         }

@@ -20,7 +20,21 @@ enum Clusterer {
         var capturedAt: String? = nil
         /// The container shows the file was cut short: never kept over a whole copy.
         var damaged = false
+        /// The file names the camera that took it. A copy passed through a chat app or
+        /// an exporter usually does not.
+        var hasCamera = false
+        /// "image/heic" and the like, lower case.
+        var mime: String? = nil
         var pixels: Int { width * height }
+        /// A format a camera or a screen writes first-hand, against one that is usually
+        /// a conversion: a HEIC exported as JPEG comes out larger than its source, so
+        /// size alone kept the conversion (measured on real photographs, Dec 2026).
+        var firstHand: Bool {
+            switch mime ?? "" {
+            case "image/heic", "image/heif", "image/png", "image/tiff", "image/x-adobe-dng", "image/dng": return true
+            default: return false
+            }
+        }
     }
 
     /// Mean absolute difference between two equal-length grayscale buffers, 0...255.
@@ -206,6 +220,13 @@ enum Clusterer {
     /// had moved, which the whole-frame mean confirmed at under 2, scored 8.5 to 47.
     static let confirmWorstCell = 6.0
 
+    /// How far past the dial two stills that carry the *same capture second* are still
+    /// compared. On real photographs, one in twelve true copies (a HEIC exported as
+    /// JPEG, a half-size re-save) sat at 5 to 7 — just outside the dial of 4 — and was
+    /// never looked at. Such a pair is never joined on the machine's word: it is put to
+    /// the person.
+    static let nearRadius = 8
+
     /// `local: false` leaves the worst-cell test out. Videos use that: a pair of clips
     /// sent to review has nowhere to be shown yet, and would simply go unmerged.
     static func verify(_ a: [UInt8], _ b: [UInt8], local: Bool = true) -> Verdict {
@@ -354,9 +375,12 @@ enum Clusterer {
             for (i, it) in items.enumerated() {
                 guard let d = it.dhash else { continue }
                 // j > i: each unordered pair is judged once, and recorded once
-                for j in tree.query(d, radius: radius) where j > i {
+                for j in tree.query(d, radius: max(radius, nearRadius)) where j > i {
                     let other = items[j]
                     let dist = (d ^ (other.dhash ?? d)).nonzeroBitCount
+                    let sameSecond = it.capturedAt != nil && it.capturedAt == other.capturedAt
+                    if dist > radius && !sameSecond { continue }
+                    if ds.find(i) == ds.find(j), dist > radius { continue }   // already one photograph
                     func record(_ o: Pair.Outcome, _ m: (hi: Double, lo: Double)? = nil) {
                         r.pairs.append(Pair(a: min(it.id, other.id), b: max(it.id, other.id),
                                             distance: dist, outcome: o,
@@ -376,13 +400,18 @@ enum Clusterer {
                         r.unverifiable += 1; record(.unverifiable); continue
                     }
                     switch verify(ta, tb) {
-                    case .confirm:
+                    case .confirm where dist <= radius:
                         if ds.find(i) != ds.find(j) { r.tierC += 1 }
                         ds.union(i, j); record(.merged, m)
-                    case .review:
+                    case .confirm, .review:
                         r.needsReview += 1; record(.variant, m)   // never merged automatically
                     case .reject:
-                        r.rejected += 1; record(.rejected, m)
+                        // Inside the dial and taken in the same second, yet the detail
+                        // differs: two frames of a burst — or one shot converted between
+                        // formats, which the detail test also fails on real photographs.
+                        // The machine cannot tell; the person can at a glance.
+                        if sameSecond && dist <= radius { r.needsReview += 1; record(.variant, m) }
+                        else { r.rejected += 1; record(.rejected, m) }
                     }
                 }
             }
@@ -410,11 +439,14 @@ enum Clusterer {
         // order becomes cluster ids, and those break ties further on (audit R2).
         for members in comps.values.sorted(by: { ($0.min() ?? 0) < ($1.min() ?? 0) }) {
             // Best copy: a whole file before one cut short — whose missing part still
-            // counts as pixels (audit D5) — then more pixels, then the larger file.
+            // counts as pixels (audit D5) — then more pixels, then the one that names
+            // its camera, then a first-hand format over a conversion, then the larger file.
             let ranked = members.sorted {
                 let a = items[$0], b = items[$1]
                 if a.damaged != b.damaged { return !a.damaged }
                 if a.pixels != b.pixels { return a.pixels > b.pixels }
+                if a.hasCamera != b.hasCamera { return a.hasCamera }
+                if a.firstHand != b.firstHand { return a.firstHand }
                 if a.bytes != b.bytes { return a.bytes > b.bytes }
                 return a.id < b.id                      // deterministic tiebreak
             }

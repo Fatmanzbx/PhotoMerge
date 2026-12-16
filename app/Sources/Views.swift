@@ -380,15 +380,22 @@ struct ReviewCard: View {
         guard let hi = pair.maeHi, let lo = pair.maeLo else {
             return "You decided this pair by hand."
         }
+        if hi - lo > Clusterer.maxSlope {
+            return "Taken in the same second and nearly alike, but the fine detail differs. That is what two frames of a burst look like — and also one shot saved in another format. Look at both, then say."
+        }
         return String(format: "Taken at the same instant, and they differ evenly across the frame — %.1f on a 0–255 scale in the fine detail, %.1f in the broad shapes — the way an edit, a filter or a crop does. Two different photographs would differ more in the detail than in the shapes; two saves of one photograph would differ by under %.0f.",
                       hi, lo, Clusterer.confirmMAE)
     }
 
-    /// The copy "same photograph" would keep: the rule the cascade uses everywhere —
-    /// most pixels, then the larger file.
+    /// The copy "same photograph" would keep, by the cascade's own order: most pixels,
+    /// the one that names its camera, a first-hand format, then the larger file.
     private var keeps: Engine.ReviewPair.Side {
         let a = pair.a, b = pair.b
         if a.w * a.h != b.w * b.h { return a.w * a.h > b.w * b.h ? a : b }
+        if !pair.isVideo {
+            if a.hasCamera != b.hasCamera { return a.hasCamera ? a : b }
+            if a.firstHand != b.firstHand { return a.firstHand ? a : b }
+        }
         return a.bytes >= b.bytes ? a : b
     }
 }

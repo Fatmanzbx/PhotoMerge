@@ -58,6 +58,39 @@ func item(_ id: Int, sha: String? = nil, pixel: String? = nil, dhash: UInt64? = 
           width: w, height: h, thumb: thumb, capturedAt: capturedAt)
 }
 
+func testRealFindings() {
+    print("\nfound on real photographs")
+    let t = "2022:08:18 19:20:59"
+    func it(_ id: Int, _ d: UInt64, at: String? = t, bytes: Int = 1000, mime: String = "image/jpeg", camera: Bool = true) -> Clusterer.Item {
+        var x = item(id, dhash: d, bytes: bytes, capturedAt: at); x.mime = mime; x.hasCamera = camera; return x
+    }
+    // six bits apart: outside the dial of 4
+    var r = Clusterer.cluster([it(1, 0), it(2, 0b111111)], radius: 4)
+    eq("same second, just past the dial: put to the person", r.pairs.map(\.outcome), [.variant])
+    eq("and never joined by the machine", r.groups.count, 2)
+    r = Clusterer.cluster([it(1, 0, at: nil), it(2, 0b111111, at: nil)], radius: 4)
+    eq("undated and past the dial: not compared, as before", r.pairs.count, 0)
+    r = Clusterer.cluster([it(1, 0), it(2, 0b111111, at: "2022:08:18 19:21:00")], radius: 4)
+    eq("a second apart and past the dial: not compared", r.pairs.count, 0)
+    r = Clusterer.cluster([it(1, 0), it(2, 0x1ff)], radius: 4)
+    eq("nine bits apart is too far even in the same second", r.pairs.count, 0)
+    r = Clusterer.cluster([it(1, 0), it(2, 0b111111)], radius: 4, decisions: [Clusterer.PairKey(1, 2): true])
+    eq("said to be the same, they join", r.groups.count, 1)
+    r = Clusterer.cluster([it(1, 0), it(2, 0b111111)], radius: 0)
+    eq("with matching by likeness off, nothing is asked", r.pairs.count, 0)
+
+    // which copy is kept
+    r = Clusterer.cluster([it(1, 0, bytes: 5000), it(2, 0, bytes: 3000, mime: "image/heic")], radius: 4)
+    eq("the HEIC is kept over its larger JPEG conversion", r.groups[0].canonical, 1)
+    r = Clusterer.cluster([it(1, 0, bytes: 5000, mime: "image/heic", camera: false), it(2, 0, bytes: 3000)], radius: 4)
+    eq("the copy that names its camera is kept before format or size", r.groups[0].canonical, 1)
+    r = Clusterer.cluster([it(1, 0, bytes: 5000), it(2, 0, bytes: 3000)], radius: 4)
+    eq("otherwise the larger file, as before", r.groups[0].canonical, 0)
+    var big = it(1, 0, bytes: 5000, camera: false); big = item(1, dhash: 0, bytes: 5000, w: 200, h: 200, capturedAt: t)
+    r = Clusterer.cluster([big, it(2, 0, bytes: 3000, mime: "image/heic")], radius: 4)
+    eq("more pixels still come first", r.groups[0].canonical, 0)
+}
+
 func testCascade() {
     print("\nidentity cascade")
 
@@ -612,7 +645,9 @@ func testPipeline() {
         return st.step() ? st.text(0) : nil
     }
     eq("the re-encode is recorded as merged", outcome(1, 2), "merged")
-    eq("the look-alike is recorded as rejected", outcome(1, 3), "rejected")
+    // same second, same dHash, different detail: a burst frame or a format conversion —
+    // the machine cannot tell, so it asks (real photographs, Dec 2026)
+    eq("the same-second look-alike is put to the person", outcome(1, 3), "variant")
     eq("the burst frame is recorded as a burst", outcome(1, 4), "burst")
     eq("each pair once", c.scalarInt("SELECT COUNT(*) FROM pair;"), 6)
 
@@ -620,7 +655,7 @@ func testPipeline() {
     let pv = Preview.radii(Pipeline.imageItems(c), [0, 4])
     eq("radius 0 merges nothing by perceptual distance", pv.rows[0].merged, 0)
     eq("radius 4 merges the re-encode", pv.rows[1].merged, 1)
-    eq("and shows it as a sample", pv.samples[4]?.map { [$0.a, $0.b] }, [[1, 2]])
+    eq("and shows it first among the samples", pv.samples[4]?.first.map { [$0.a, $0.b] }, [1, 2])
     eq("the preview matches the real run", pv.rows[1].duplicates, rep.duplicates)
     eq("previewing wrote nothing", c.scalarInt("SELECT COUNT(*) FROM pair WHERE outcome='merged';"), 1)
 
@@ -2611,6 +2646,7 @@ let root = args.count > 1 ? URL(fileURLWithPath: args[1]) : nil
 print("PhotoMerge engine tests")
 testBKTree()
 testCascade()
+testRealFindings()
 testVideo()
 testResolver()
 testBallot()

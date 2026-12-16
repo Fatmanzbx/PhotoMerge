@@ -414,7 +414,14 @@ final class Engine: ObservableObject {
     struct ReviewPair: Identifiable {
         struct Side { let id: Int; let path: String; let w: Int; let h: Int; let bytes: Int; let capturedAt: String?
                       /// A video's length; nil for a still.
-                      var seconds: Double? = nil }
+                      var seconds: Double? = nil
+                      var hasCamera = false
+                      var mime: String? = nil
+                      /// The same test the cascade applies when it picks the copy to keep.
+                      var firstHand: Bool {
+                          var i = Clusterer.Item(id: 0, sha: nil, pixel: nil, dhash: nil, bytes: 0, width: 0, height: 0)
+                          i.mime = mime; return i.firstHand
+                      } }
         var isVideo: Bool { a.seconds != nil }
         let a: Side, b: Side
         let distance: Int
@@ -434,7 +441,9 @@ final class Engine: ObservableObject {
             SELECT p.a, p.b, p.distance, p.outcome, p.mae_hi, p.mae_lo,
                    fa.path, fa.width, fa.height, fa.size, fa.captured_at,
                    fb.path, fb.width, fb.height, fb.size, fb.captured_at,
-                   fa.kind = 'video', fa.duration, fb.duration
+                   fa.kind = 'video', fa.duration, fb.duration,
+                   COALESCE(fa.make, fa.model) IS NOT NULL, lower(fa.mime),
+                   COALESCE(fb.make, fb.model) IS NOT NULL, lower(fb.mime)
             FROM pair p JOIN file fa ON fa.id = p.a JOIN file fb ON fb.id = p.b
             WHERE p.outcome IN ('variant', 'youSame', 'youDifferent')
             ORDER BY CASE p.outcome WHEN 'variant' THEN 0 ELSE 1 END, p.mae_hi;
@@ -444,10 +453,12 @@ final class Engine: ObservableObject {
                 out.append(ReviewPair(
                     a: .init(id: st.int(0), path: st.text(6) ?? "", w: st.int(7), h: st.int(8),
                              bytes: st.int(9), capturedAt: st.text(10),
-                             seconds: st.int(16) != 0 && !st.isNull(17) ? st.double(17) : nil),
+                             seconds: st.int(16) != 0 && !st.isNull(17) ? st.double(17) : nil,
+                             hasCamera: st.int(19) != 0, mime: st.text(20)),
                     b: .init(id: st.int(1), path: st.text(11) ?? "", w: st.int(12), h: st.int(13),
                              bytes: st.int(14), capturedAt: st.text(15),
-                             seconds: st.int(16) != 0 && !st.isNull(18) ? st.double(18) : nil),
+                             seconds: st.int(16) != 0 && !st.isNull(18) ? st.double(18) : nil,
+                             hasCamera: st.int(21) != 0, mime: st.text(22)),
                     distance: st.int(2), outcome: o,
                     maeHi: st.isNull(4) ? nil : st.double(4),
                     maeLo: st.isNull(5) ? nil : st.double(5)))
