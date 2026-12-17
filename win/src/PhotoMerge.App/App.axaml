@@ -1,0 +1,168 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PhotoMerge.App.App"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PmCanvas" Color="#F6F5F3" />
+          <SolidColorBrush x:Key="PmSurface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="PmBar" Color="#FBFAF9" />
+          <SolidColorBrush x:Key="PmHairline" Color="#14000000" />
+          <SolidColorBrush x:Key="PmPrimary" Color="#1D1D1F" />
+          <SolidColorBrush x:Key="PmSecondary" Color="#99000000" />
+          <SolidColorBrush x:Key="PmTertiary" Color="#66000000" />
+          <SolidColorBrush x:Key="PmQuaternary" Color="#24000000" />
+          <SolidColorBrush x:Key="PmTrack" Color="#0F000000" />
+          <SolidColorBrush x:Key="PmHover" Color="#0D000000" />
+          <SolidColorBrush x:Key="PmAccent" Color="#1F6FEB" />
+          <SolidColorBrush x:Key="PmAccentSoft" Color="#141F6FEB" />
+          <SolidColorBrush x:Key="PmAttention" Color="#E8830C" />
+          <SolidColorBrush x:Key="PmAttentionSoft" Color="#24E8830C" />
+          <SolidColorBrush x:Key="PmKeep" Color="#2DA44E" />
+          <SolidColorBrush x:Key="PmKeepSoft" Color="#242DA44E" />
+          <SolidColorBrush x:Key="PmDanger" Color="#D1242F" />
+          <SolidColorBrush x:Key="PmOnAccent" Color="#FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PmCanvas" Color="#1C1C1C" />
+          <SolidColorBrush x:Key="PmSurface" Color="#2B2B2B" />
+          <SolidColorBrush x:Key="PmBar" Color="#242424" />
+          <SolidColorBrush x:Key="PmHairline" Color="#1AFFFFFF" />
+          <SolidColorBrush x:Key="PmPrimary" Color="#F2F2F2" />
+          <SolidColorBrush x:Key="PmSecondary" Color="#A6FFFFFF" />
+          <SolidColorBrush x:Key="PmTertiary" Color="#73FFFFFF" />
+          <SolidColorBrush x:Key="PmQuaternary" Color="#33FFFFFF" />
+          <SolidColorBrush x:Key="PmTrack" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="PmHover" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="PmAccent" Color="#4C8DFF" />
+          <SolidColorBrush x:Key="PmAccentSoft" Color="#244C8DFF" />
+          <SolidColorBrush x:Key="PmAttention" Color="#FF9F2E" />
+          <SolidColorBrush x:Key="PmAttentionSoft" Color="#2EFF9F2E" />
+          <SolidColorBrush x:Key="PmKeep" Color="#3FB950" />
+          <SolidColorBrush x:Key="PmKeepSoft" Color="#2E3FB950" />
+          <SolidColorBrush x:Key="PmDanger" Color="#FF6B6B" />
+          <SolidColorBrush x:Key="PmOnAccent" Color="#FFFFFF" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <Fluent2Theme />
+
+    <!-- Buttons at the size of the text around them: a white pill that lifts a little,
+         and an accent one for the one thing to press. -->
+    <Style Selector="Button.big">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource PmPrimary}" />
+      <Setter Property="Background" Value="{DynamicResource PmSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PmHairline}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.big:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PmQuaternary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PmHairline}" />
+      <Setter Property="Foreground" Value="{DynamicResource PmPrimary}" />
+    </Style>
+    <Style Selector="Button.big:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PmQuaternary}" />
+      <Setter Property="Foreground" Value="{DynamicResource PmPrimary}" />
+    </Style>
+    <Style Selector="Button.big:disabled">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Button.big:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PmSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PmHairline}" />
+      <Setter Property="Foreground" Value="{DynamicResource PmPrimary}" />
+    </Style>
+
+    <Style Selector="Button.big.prominent">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PmOnAccent}" />
+      <Setter Property="Background" Value="{DynamicResource PmAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PmAccent}" />
+    </Style>
+    <Style Selector="Button.big.prominent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PmAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PmAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource PmOnAccent}" />
+      <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.big.prominent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PmAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource PmOnAccent}" />
+      <Setter Property="Opacity" Value="0.8" />
+    </Style>
+    <Style Selector="Button.big.prominent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PmAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PmAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource PmOnAccent}" />
+    </Style>
+
+    <Style Selector="Button.big.destructive">
+      <Setter Property="Foreground" Value="{DynamicResource PmDanger}" />
+    </Style>
+    <Style Selector="Button.big.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource PmDanger}" />
+    </Style>
+
+    <!-- A button that is only its content: a link, a row, a card you can press. -->
+    <Style Selector="Button.plain">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.plain:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.plain:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.plain:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Button.plain:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.link">
+      <Setter Property="Foreground" Value="{DynamicResource PmAccent}" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource PmAccent}" />
+      <Setter Property="Opacity" Value="0.75" />
+    </Style>
+
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="MaxWidth" Value="420" />
+    </Style>
+    <Style Selector="ToolTip TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="RadioButton">
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="MenuItem">
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+  </Application.Styles>
+</Application>

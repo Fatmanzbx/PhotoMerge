@@ -1,0 +1,54 @@
+name: Windows
+
+on:
+  push:
+    paths: ["win/**", "app/Resources/places.tsv", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Engine tests
+        working-directory: win
+        run: dotnet run --project tests/PhotoMerge.Tests -c Release
+
+      - name: The real Recycle Bin
+        working-directory: win
+        run: dotnet run --project tests/PhotoMerge.Tests -c Release --no-build -- recycle
+
+      - name: Build PhotoMerge.exe
+        working-directory: win
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: The window draws
+        working-directory: win
+        shell: pwsh
+        run: |
+          $env:PM_HOME = "$env:RUNNER_TEMP\pm-home"
+          $p = Start-Process -FilePath dist/PhotoMerge/PhotoMerge.exe -ArgumentList "--shot", "$env:RUNNER_TEMP\window.png", "3" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP\window.png")) { throw "the window did not draw" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhotoMerge-windows-x64
+          path: win/dist/*.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window
+          path: ${{ runner.temp }}/window.png

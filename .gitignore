@@ -23,3 +23,8 @@ out/
 review/
 RESULT/
 Takeout/
+
+# the Windows build (win/build.ps1 recreates it)
+win/**/bin/
+win/**/obj/
+win/dist/

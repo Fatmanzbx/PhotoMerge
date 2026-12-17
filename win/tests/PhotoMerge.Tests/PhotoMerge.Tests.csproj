@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>PhotoMerge.Tests</RootNamespace>
+    <NoWarn>CS8981;CS8602;CS8604;CS8629</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PhotoMerge.Core/PhotoMerge.Core.csproj" />
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.2" />
+    <Content Include="../../Resources/zh-Hans.json" Link="zh-Hans.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
