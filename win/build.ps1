@@ -38,7 +38,10 @@ if (-not $NoTools) {
     # ExifTool (Phil Harvey): writes the dates and places into the saved copies.
     $ver = (Invoke-WebRequest "https://exiftool.org/ver.txt" -UseBasicParsing).Content.Trim()
     Write-Host "ExifTool $ver"
-    Invoke-WebRequest "https://exiftool.org/exiftool-${ver}_64.zip" -OutFile "$tmp/exiftool.zip" -UseBasicParsing
+    # The Windows zip is hosted on SourceForge (exiftool.org links there). A plain user
+    # agent gets the file itself; a browser's gets a download page.
+    Invoke-WebRequest "https://sourceforge.net/projects/exiftool/files/exiftool-${ver}_64.zip/download" `
+        -OutFile "$tmp/exiftool.zip" -UseBasicParsing -UserAgent "curl/8"
     Expand-Archive "$tmp/exiftool.zip" "$tmp/exiftool" -Force
     $src = Get-ChildItem "$tmp/exiftool" -Directory | Select-Object -First 1
     New-Item -ItemType Directory -Force "$out/exiftool" | Out-Null
