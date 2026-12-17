@@ -341,7 +341,7 @@ public static partial class Views
 
         DevActions["groups-last"] = () => selected.Value = engine.Groups.LastOrDefault()?.Id;
 
-        // ←/→ (and ↑/↓) move between groups without leaving the keyboard (PLAN §5)
+        // ←/→ (and ↑/↓) move between groups without leaving the keyboard
         OnWindowKeys(grid, e =>
         {
             if (!KeyIsFor(grid, e)) return false;
@@ -650,7 +650,7 @@ public static partial class Views
         view.SizeChanged += (_, e) => narrow.Value = e.NewSize.Width < 640;
         DevActions["groups-compare"] = () => { if (TopLevel.GetTopLevel(view) is Window w) w.Content = CompareView(choosable, () => { }); };
 
-        // keyboard-first (PLAN §5): 1–9 keeps that copy, space compares
+        // keyboard-first: 1–9 keeps that copy, space compares
         OnWindowKeys(view, e =>
         {
             if (!(KeyIsFor(view, e) || e.Source is ListBox or ListBoxItem)) return false;

@@ -18,8 +18,7 @@ brew install exiftool   # bundled into the app at build time
 
 Requires macOS 14+, and **Xcode installed with its licence accepted**
 (`sudo xcodebuild -license accept`). There is no Xcode project; `build.sh` calls `swiftc`
-directly — but SwiftUI's `@State` is a macro whose plugin ships only with Xcode
-(`docs/SPIKES.md` §4).
+directly — but SwiftUI's `@State` is a macro whose plugin ships only with Xcode.
 
 ## Use
 
@@ -92,10 +91,6 @@ exactly at each commit point, then checks every photo is written once and verifi
 half-written or unknown to Undo is left, every trashed duplicate can be restored, and no
 original changed.
 
-`Tools/click.py win X Y` clicks at a point relative to the app's window (a screenshot
-pixel ÷ 2 on Retina), and `Tools/wid` prints its window id for `screencapture -l`.
-Between them the UI can be driven and photographed from a script — SwiftUI exposes almost
-nothing to AppleScript, and System Events' own `click at` times out against this app.
 Launch with `open --env PM_DEBUG=1 --stderr /tmp/pm.log build/PhotoMerge.app` for
 diagnostics.
 
@@ -159,7 +154,7 @@ Three things that cost real time here:
    non-stable `sort`. All three are now explicit.
 
 The gate was also wrong as first written: *"top pick right ≥90%"* marks an honest *"cannot
-separate +08:00 from +09:00"* as harshly as picking the wrong continent. See PLAN §11.
+separate +08:00 from +09:00"* as harshly as picking the wrong continent.
 
 ## One pipeline
 
@@ -255,7 +250,7 @@ Apple's own local-with-offset date is now read first.
 
 A still and its clip are one photograph. `Sources/Companions.swift` pairs them by Apple's
 `ContentIdentifier`, keeps **at most one** companion per still, and allows a name match
-only when the movie has no identifier of its own and is under 6 s (BUILDLOG §2.11: a 36 s
+only when the movie has no identifier of its own and is under 6 s (a 36 s
 video sharing a name once took the real clip's place). On the reference library 271 pairs
 join, and the asset count reconciles with Apple Photos' own database exactly:
 
@@ -336,7 +331,7 @@ is made. A zone you set yourself is never flagged.
 - **Exclusions** per source: a name skips that folder or file anywhere ("Screenshots"), a
   pattern matches names or paths ("*.png", "sub/*"). Files already read that now match are
   forgotten by the next scan; an excluded folder is never walked.
-- **Place rules** ("that whole year I lived in one city", BUILDLOG §2.18): made from any located
+- **Place rules** ("that whole year I lived in one city"): made from any located
   photograph in Decisions, for its folder or a range of days. They apply last, only to
   photographs no evidence could place, a folder rule before a date rule.
 
@@ -396,10 +391,10 @@ database. Nothing is looked up online.
 
 - **Edits made inside Apple Photos.** The app reads `originals/`, so a merged copy has the
   unedited version. On the reference library that is 2 photographs of 10,637. The proper
-  source is PhotoKit, which needs the user's permission once — not yet run (SPIKES §2).
+  source is PhotoKit, which needs the user's permission once — not yet run.
 - **Google motion photos** are detected and copied, but not remuxed into Live Photos:
-  that needs ffmpeg with an explicit stream map (BUILDLOG §2.3) and Apple's MakerNotes
-  identifier, which exiftool cannot create (§2.4).
+  that needs ffmpeg with an explicit stream map and Apple's MakerNotes
+  identifier, which exiftool cannot create.
 - **5 files inside the reference Photos library are no longer referenced by Photos** —
   real photographs, invisible in the app that owns the folder. Reported, not touched.
 
@@ -460,8 +455,6 @@ Sources/FillView.swift    the Fill in pane
 Sources/HelpView.swift    Help, the welcome sheet, one-time tips
 Resources/                places.tsv (GeoNames), AppIcon.icns (Tools/make_icon.swift)
 Tests/                    399 tests + headless integration + ballot back-test
-Tools/wid.swift           window id, for screencapture -l
-Tools/click.py            window-relative synthetic clicks, for driving the UI
 ```
 
 ## Thumbnails, and three failed attempts at them

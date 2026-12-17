@@ -1,6 +1,6 @@
 import Foundation
 
-/// "Why is this here?" — the full chain for any asset (PLAN §5, M7).
+/// "Why is this here?" — the full chain for any asset.
 ///
 /// Every sentence is generated from what the catalog stores, by a pure function, so
 /// it can be tested and cannot drift from what the resolver actually did. The rule

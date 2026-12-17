@@ -3,7 +3,7 @@ import AppKit
 
 /// Write a clean, merged copy: one file per photograph, dated and placed, in a
 /// folder you choose. The summary is computed before anything is written, so the
-/// consequences are visible first (PLAN §3: understand, then act).
+/// consequences are visible first (understand, then act).
 struct WriteView: View {
     @EnvironmentObject var engine: Engine
     /// Off in the guided Save step, whose card above already says the same.

@@ -4,7 +4,7 @@ using ImageMagick;
 namespace PhotoMerge.Tests;
 
 // Headless test harness. Exercises the engine's pure parts against real files and
-// against hand-built cases from INHERITED.md. No UI, no actors.
+// against hand-built cases. No UI, no actors.
 public static partial class T
 {
     public static int Failures, Checks;

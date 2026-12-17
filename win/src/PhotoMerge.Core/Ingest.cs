@@ -479,6 +479,6 @@ public static class Ingest
         });
     }
 
-    /// Performance cores on the Mac (SPIKES §3); here, all but two of the logical cores.
+    /// Performance cores on the Mac; here, all but two of the logical cores.
     public static readonly int Workers = Math.Max(2, Environment.ProcessorCount - 2);
 }

@@ -21,7 +21,7 @@ OUT = WIN / "Resources" / "zh-Hans.json"
 OVERLAY = WIN / "Resources" / "zh-Hans.win.json"
 SOURCES = [WIN / "src" / "PhotoMerge.Core", WIN / "src" / "PhotoMerge.App"]
 
-# The Mac wording → the Windows wording, as win/UIPORT.md lists it. Order matters.
+# The Mac wording → the Windows wording, as the Windows app words it. Order matters.
 KEY_RULES = [
     ("⇧⌘Z", "Ctrl+Y"), ("⌥⌘A", "Ctrl+Alt+A"), ("⌥⌘", "Ctrl+Alt+"), ("⇧⌘", "Ctrl+Shift+"),
     ("⌘1…⌘7", "Ctrl+1…Ctrl+7"), ("⌘", "Ctrl+"),

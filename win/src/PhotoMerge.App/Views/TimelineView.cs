@@ -192,7 +192,7 @@ public static partial class Views
 
     /// One day's ballot. The point of this view is the *evidence*, not the ranking:
     /// a person can only sensibly choose a timezone if they can see why each one is
-    /// on the list (PLAN §3, the trust ladder — understand before you tune).
+    /// on the list (understand before you tune).
     public static Control BallotCard(Resolver.DayBallot ballot)
     {
         var showWorking = new State<bool>(false);

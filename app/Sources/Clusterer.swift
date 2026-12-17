@@ -1,6 +1,6 @@
 import Foundation
 
-/// The identity cascade, as a pure function over facts (PLAN §7.1).
+/// The identity cascade, as a pure function over facts.
 /// Kept out of `Engine` so it can be tested without a UI or an actor.
 enum Clusterer {
 
@@ -241,7 +241,7 @@ enum Clusterer {
         return .confirm                                 // one photograph, re-encoded
     }
 
-    /// Separation guard, before any pixel comparison (INHERITED §2.10).
+    /// Separation guard, before any pixel comparison.
     /// Copies of one photograph share a capture instant. Frames of a burst do not,
     /// however similar they look — nine shots of one scene minutes apart scored
     /// MAE 8 on a real library and were wrongly merged until this ran first.
@@ -348,7 +348,7 @@ enum Clusterer {
         }
 
         // Tier B — same image content, different bytes: a re-encode or a metadata
-        // rewrite. This is what makes re-exporting a source cheap (INHERITED §3.1).
+        // rewrite. This is what makes re-exporting a source cheap.
         // The hash is a 64×64 grey grid, so it also matches two black frames, or a
         // frame and its crop scaled to the same grid: the same guards as tier C
         // apply — different capture instants, a different shape, or nothing to see

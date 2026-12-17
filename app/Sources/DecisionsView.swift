@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Any asset, and the whole chain behind it (PLAN §5, "why is this here?").
+/// Any asset, and the whole chain behind it.
 /// Opens on what was *worked out* — the things worth checking — not on the 95% that
 /// was simply read off a file.
 struct DecisionsView: View {

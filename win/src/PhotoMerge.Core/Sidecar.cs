@@ -5,7 +5,7 @@ namespace PhotoMerge;
 
 /// Google Takeout keeps capture time and GPS in `*.supplemental-metadata.json`
 /// beside each file, often *instead of* in it. Ported from the Python CLI, whose
-/// cascade matched 12,610 of 12,610 files on a real export (BUILDLOG §2.1).
+/// cascade matched 12,610 of 12,610 files on a real export.
 ///
 /// Two `(n)` collision conventions coexist in one export:
 ///

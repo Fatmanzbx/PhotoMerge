@@ -7,7 +7,7 @@ public sealed class CatalogException : Exception
     public CatalogException(string message) : base(message) { }
 }
 
-/// The catalog is the product (PLAN §6). Every fingerprint and every decision is
+/// The catalog is the product. Every fingerprint and every decision is
 /// persisted; the UI is a view over this, never over in-memory state.
 public sealed class Catalog : IDisposable
 {

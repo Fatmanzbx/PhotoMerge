@@ -1,7 +1,7 @@
 import Foundation
 
 // Headless test harness. Exercises the engine's pure parts against real files and
-// against hand-built cases from INHERITED.md. No UI, no actors.
+// against hand-built cases. No UI, no actors.
 
 var failures = 0
 var checks = 0
@@ -143,7 +143,7 @@ func testCascade() {
     eq("rising with detail  -> reject",  Clusterer.verify(detailed(3), detailed(4)), Clusterer.Verdict.reject)
 
     // A tone grade must never be merged away silently — it is a different picture
-    // to look at, however identical its structure (INHERITED §2.22).
+    // to look at, however identical its structure.
     let graded = [item(1, sha: "a", dhash: 0b0000, thumb: detailed(6)),
                   item(2, sha: "b", dhash: 0b0000, thumb: detailed(6).map { $0 &+ 12 })]
     v = Clusterer.cluster(graded, radius: 4)
@@ -310,7 +310,7 @@ func testResolver() {
     eq("offset round trip", Resolver.offsetString(28800), "+08:00")
     eq("offset round trip negative", Resolver.offsetString(-19800), "-05:30")
 
-    // INHERITED §2.6 — a capture time can only be wrong LATE, so earliest wins
+    // a capture time can only be wrong LATE, so earliest wins
     var (r, _) = Resolver.resolve([input(1,
         claim("2021:03:07 14:22:31"), claim("2023:09:01 10:00:00"))])
     eq("earliest plausible claim wins", r[0].localTime, "2021:03:07 14:22:31")
@@ -330,7 +330,7 @@ func testResolver() {
     (r, _) = Resolver.resolve([input(1, claim(nil, mtime: 1_600_000_000))])
     eq("falls back to mtime", r[0].timeSource, "mtime (unreliable)")
 
-    // INHERITED §2.5 — a timestamp shared by very many files is an export artifact
+    // a timestamp shared by very many files is an export artifact
     let batch = (1...30).map { input($0, claim("2018:12:30 07:05:00")) }
     let (br, bs) = Resolver.resolve(batch)
     eq("batch timestamps downgraded", bs.batchDowngraded > 0, true)
@@ -363,7 +363,7 @@ func testResolver() {
     check("a centre straddling 180° stays there, not at 0°", abs(abs(c180.1) - 180) < 0.01)
     eq("decline is counted", ds.declinedDaySpansTooFar > 0, true)
 
-    // zone: only a MEASURED fix may certify one (INHERITED §2.16)
+    // zone: only a MEASURED fix may certify one
     let zoned = [input(1, claim("2017:07:11 12:00:00", off: "+08:00", lat: 1.29, lon: 103.85)),
                  input(2, claim("2017:07:11 13:00:00", lat: 1.30, lon: 103.86))]
     let (zr, zs) = Resolver.resolve(zoned)
@@ -483,7 +483,7 @@ func testBallot() {
     check("the ballot names its evidence",
           bs.first?.ballot.signals.contains { $0.hasPrefix("Neighbouring day") } == true)
     // A neighbour and a camera habit agree on the hour but cannot rule out the hour
-    // either side, so the ballot says so rather than picking (INHERITED §2.20).
+    // either side, so the ballot says so rather than picking.
     check("one hour either side cannot be separated", bs.first?.ballot.indistinguishable == true)
     // Every offered offset sits within an hour of the neighbour's. Note that
     // +08:45 (Eucla) outranks +09:00 — the real candidate list is not the integers.
@@ -523,7 +523,7 @@ func testBallot() {
 // ---------------------------------------------------------------- sniff
 
 func testSniff(_ root: URL) {
-    print("\nmagic-byte typing (INHERITED §2.2)")
+    print("\nmagic-byte typing")
     let fm = FileManager.default
     var seen: [String: Int] = [:]
     var mismatch: [(String, String, String)] = []
@@ -1186,7 +1186,7 @@ func testCompanions() {
                             movies: [mv(0, ["X"], ["/b/totally_different.mov"], 2.5)])
     eq("the identifier decides, whatever the names", p[0]?.rule, "content identifier")
 
-    // the §2.11 failure: a long unrelated video with the same name beside the real clip
+    // a real failure: a long unrelated video with the same name beside the real clip
     p = Companions.pair(stills: [st(0, [], ["/a/IMG_7.JPG"])],
                         movies: [mv(0, [], ["/a/IMG_7.MOV"], 36), mv(1, [], ["/a/IMG_7(1).MOV", "/a/IMG_7.mov"], 2.8)])
     eq("a name alone attaches only a short clip", p[0]?.movie, 1)

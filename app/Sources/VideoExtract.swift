@@ -4,7 +4,7 @@ import CoreGraphics
 import CryptoKit
 
 /// Video facts. A re-encoded video shares no bytes with its original, so identity
-/// rests on duration plus sampled frames (INHERITED §5, tier D).
+/// rests on duration plus sampled frames (tier D).
 struct VideoFacts {
     var duration: Double
     /// dHash of three frames, at 10% / 50% / 90% of the duration.
@@ -17,7 +17,7 @@ struct VideoFacts {
     var capturedAt: String?
     var utcOffset: String?
     /// The container's own creation date. QuickTime defines it as UTC, so it is an
-    /// instant — never a wall clock (INHERITED §2.7).
+    /// instant — never a wall clock.
     var utcInstant: Double?
     var contentID: String?
     var lat: Double?

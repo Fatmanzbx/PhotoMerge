@@ -259,7 +259,7 @@ struct GroupsView: View {
                                message: L("Each group is one photograph the app believes it has more than one copy of. Open one to see why, and which copy it would keep."))
                 }
             }
-            // ←/→ move between groups without leaving the keyboard (PLAN §5)
+            // ←/→ move between groups without leaving the keyboard
             .onAppear { if selected == nil { selected = engine.groups.first?.id } }
             .focusable()
             .focusEffectDisabled()      // the ring outlined the whole pane, sidebar included
@@ -630,7 +630,7 @@ struct GroupDetail: View {
         } message: {
             Text(L("Its motion clip will be kept as a separate video, so the photo will no longer move in Photos."))
         }
-        // keyboard-first (PLAN §5): 1–9 keeps that copy, space compares
+        // keyboard-first: 1–9 keeps that copy, space compares
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.space) { if choosable.count > 1 { compare = true }; return .handled }
@@ -1063,7 +1063,7 @@ struct BallotsSection: View {
 
 /// One day's ballot. The point of this view is the *evidence*, not the ranking:
 /// a person can only sensibly choose a timezone if they can see why each one is
-/// on the list (PLAN §3, the trust ladder — understand before you tune).
+/// on the list (understand before you tune).
 struct BallotCard: View {
     @EnvironmentObject var engine: Engine
     let ballot: Resolver.DayBallot

@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-/// The catalog is the product (PLAN §6). Every fingerprint and every decision is
+/// The catalog is the product. Every fingerprint and every decision is
 /// persisted; the UI is a view over this, never over in-memory state.
 final class Catalog {
     private var db: OpaquePointer?

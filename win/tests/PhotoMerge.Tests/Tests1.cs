@@ -77,7 +77,7 @@ public static partial class T
         Eq("rising with detail  -> reject", Clusterer.Verify(Detailed(3), Detailed(4)), Clusterer.Verdict.Reject);
 
         // A tone grade must never be merged away silently — it is a different picture
-        // to look at, however identical its structure (INHERITED §2.22).
+        // to look at, however identical its structure.
         var graded = new List<Clusterer.Item> { Item(1, sha: "a", dhash: 0b0000, thumb: Detailed(6)),
                                                 Item(2, sha: "b", dhash: 0b0000, thumb: Detailed(6).Select(b => unchecked((byte)(b + 12))).ToArray()) };
         v = Clusterer.Cluster(graded, radius: 4);
@@ -232,7 +232,7 @@ public static partial class T
         Eq("offset round trip", Resolver.OffsetString(28800), "+08:00");
         Eq("offset round trip negative", Resolver.OffsetString(-19800), "-05:30");
 
-        // INHERITED §2.6 — a capture time can only be wrong LATE, so earliest wins
+        // a capture time can only be wrong LATE, so earliest wins
         var (r, _) = Resolver.Resolve(new List<Resolver.Input> { Input(1,
             Claim("2021:03:07 14:22:31"), Claim("2023:09:01 10:00:00")) });
         Eq("earliest plausible claim wins", r[0].LocalTime, "2021:03:07 14:22:31");
@@ -252,7 +252,7 @@ public static partial class T
         (r, _) = Resolver.Resolve(new List<Resolver.Input> { Input(1, Claim(null, mtime: 1_600_000_000)) });
         Eq("falls back to mtime", r[0].TimeSource, "mtime (unreliable)");
 
-        // INHERITED §2.5 — a timestamp shared by very many files is an export artifact
+        // a timestamp shared by very many files is an export artifact
         var batch = Enumerable.Range(1, 30).Select(i => Input(i, Claim("2018:12:30 07:05:00"))).ToList();
         var (br, bs) = Resolver.Resolve(batch);
         Eq("batch timestamps downgraded", bs.BatchDowngraded > 0, true);
@@ -286,7 +286,7 @@ public static partial class T
         Check("a centre straddling 180° stays there, not at 0°", Math.Abs(Math.Abs(c180.Item2) - 180) < 0.01);
         Eq("decline is counted", ds.DeclinedDaySpansTooFar > 0, true);
 
-        // zone: only a MEASURED fix may certify one (INHERITED §2.16)
+        // zone: only a MEASURED fix may certify one
         var zoned = new List<Resolver.Input> { Input(1, Claim("2017:07:11 12:00:00", off: "+08:00", lat: 1.29, lon: 103.85)),
                                                Input(2, Claim("2017:07:11 13:00:00", lat: 1.30, lon: 103.86)) };
         var (zr, zs) = Resolver.Resolve(zoned);
@@ -421,7 +421,7 @@ public static partial class T
         Check("the ballot names its evidence",
               bs.FirstOrDefault()?.Ballot.Signals.Any(s => s.StartsWith("Neighbouring day", StringComparison.Ordinal)) == true);
         // A neighbour and a camera habit agree on the hour but cannot rule out the hour
-        // either side, so the ballot says so rather than picking (INHERITED §2.20).
+        // either side, so the ballot says so rather than picking.
         Check("one hour either side cannot be separated", bs.FirstOrDefault()?.Ballot.Indistinguishable == true);
         // Every offered offset sits within an hour of the neighbour's. Note that
         // +08:45 (Eucla) outranks +09:00 — the real candidate list is not the integers.
@@ -473,7 +473,7 @@ public static partial class T
 
     public static void TestSniff(string root)
     {
-        Console.WriteLine("\nmagic-byte typing (INHERITED §2.2)");
+        Console.WriteLine("\nmagic-byte typing");
         var seen = new Dictionary<string, int>();
         var mismatch = new List<(string, string, string)>();
         var n = 0;

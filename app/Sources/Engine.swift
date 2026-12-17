@@ -4,7 +4,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// Orchestrates scan → extract → cluster, reporting progress as it goes.
-/// v1 writes nothing outside the catalog (PLAN §3, the trust ladder).
+/// v1 writes nothing outside the catalog.
 @MainActor
 final class Engine: ObservableObject {
 
@@ -43,7 +43,7 @@ final class Engine: ObservableObject {
     @Published var decisionSelection: Int?
     /// The resolver dials currently in force — what produced the stored result.
     @Published var params = Resolver.Params()
-    /// Days the resolver could not zone, with the offsets it would offer (PLAN §7.4).
+    /// Days the resolver could not zone, with the offsets it would offer.
     @Published var ballots: [Resolver.DayBallot] = []
     /// Days you settled yourself. Kept visible so every choice can be taken back.
     @Published var settled: [Settled] = []
@@ -59,7 +59,7 @@ final class Engine: ObservableObject {
     private var catalog: Catalog?
     private var task: Task<Void, Never>?
 
-    /// Sized to performance cores — measured: 10 beats 14 (SPIKES §3).
+    /// Sized to performance cores — measured: 10 beats 14.
     private static let workers = Ingest.workers
 
     var workerCount: Int { Engine.workers }
@@ -235,7 +235,7 @@ final class Engine: ObservableObject {
 
     /// Read everything not yet read. Results are committed batch by batch, and
     /// groups are rebuilt every few seconds while it runs, so the first duplicates
-    /// appear long before the last file is read (PLAN §4).
+    /// appear long before the last file is read.
     private nonisolated func extractAll(_ c: Catalog, _ stop: Ingest.Stop) async {
         await MainActor.run { self.progress.stage = "reading"; self.progress.done = 0; self.progress.total = 0 }
         let reading = Ingest.Stop()          // set when extraction ends, to end the refresher
@@ -271,7 +271,7 @@ final class Engine: ObservableObject {
     var unread: Int { catalog?.scalarInt("SELECT COUNT(*) FROM file WHERE state='scanned';") ?? 0 }
     var unreadable: Int { catalog?.scalarInt("SELECT COUNT(*) FROM file WHERE state='failed';") ?? 0 }
 
-    /// Identity cascade, most certain first (PLAN §7.1) — the same code the tests
+    /// Identity cascade, most certain first — the same code the tests
     /// run, via `Pipeline`. Never re-implement a stage here.
     private nonisolated func cluster(_ c: Catalog) async {
         await MainActor.run { self.progress.stage = "grouping"; self.progress.done = 0; self.progress.total = 0 }
@@ -281,7 +281,7 @@ final class Engine: ObservableObject {
         catch { await MainActor.run { self.notice = L("Grouping failed: \(error). The catalog may be full or locked; nothing was lost.") } }
     }
 
-    /// Stage 4 — time, place and zone (PLAN §7.2, §7.3), honouring your choices.
+    /// Stage 4 — time, place and zone, honouring your choices.
     private nonisolated func resolveAll(_ c: Catalog) async {
         await MainActor.run { self.progress.stage = "resolving"; self.progress.done = 0; self.progress.total = 0 }
         let res: Pipeline.Resolution
@@ -514,7 +514,7 @@ final class Engine: ObservableObject {
         }
     }
 
-    // MARK: dials, previewed before applied (PLAN §8)
+    // MARK: dials, previewed before applied
 
     static let radiusChoices = [0, 2, 4, 6, 8]
     @Published var radiusPreview: Preview.RadiusResult?
@@ -587,7 +587,7 @@ final class Engine: ObservableObject {
         return st.step() ? st.text(0) : nil
     }
 
-    // MARK: writing a merged copy (ROADMAP v1.1)
+    // MARK: writing a merged copy
 
     @Published var outputRoot: String?
     @Published var actOptions = Act.Options()

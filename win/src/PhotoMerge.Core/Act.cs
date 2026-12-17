@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace PhotoMerge;
 
-/// Write a clean, merged copy of the library (ROADMAP v1.1). The originals are
+/// Write a clean, merged copy of the library. The originals are
 /// never touched; the output is a new tree:
 ///
 ///     YYYY/MM/YYYYMMDD_HHMMSS.ext        one file per photograph, the kept copy
@@ -14,7 +14,7 @@ namespace PhotoMerge;
 ///     YYYY/MM/YYYYMMDD_HHMMSS.mov        a Live Photo's clip, beside its still
 ///     Undated/<original name>            nothing to date it by
 ///
-/// Safety, from PLAN §9:
+/// Safety:
 ///  - every file is written under a temporary name, **verified**, and only then
 ///    renamed into place; a rename never overwrites anything;
 ///  - verification re-reads the written file and requires the *same decoded
@@ -196,7 +196,7 @@ public static class Act
     // MARK: tags
 
     /// The metadata to write for one file: the full capture-date set, so that no
-    /// reader finds a stale date that outranks EXIF (ROADMAP v1.1), and a place
+    /// reader finds a stale date that outranks EXIF, and a place
     /// where the file has none. `ModifyDate` is left alone — it means last modified.
     public static Dictionary<string, string> Tags(bool isVideo, string? local, string? offset, string zoneSource,
                                                   string timeSource, double? lat, double? lon, string placeSource,

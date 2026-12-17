@@ -26,7 +26,7 @@ struct Facts {
     /// Exposure value, from ISO, shutter and aperture. Exposure settings are a light
     /// meter: a day of outdoor photography traces a brightness curve whose plateau
     /// straddles local solar noon, which is enough to estimate a timezone with no
-    /// other photo located (PLAN §7.4).
+    /// other photo located.
     var ev: Double?
     /// Video only.
     var duration: Double?
@@ -34,7 +34,7 @@ struct Facts {
     /// An absolute instant, when the file records one (a video container).
     var utcInstant: Double?
     /// Apple's assertion of which still and which movie make one Live Photo — the
-    /// only reliable pairing (BUILDLOG §2.11). Filenames are not.
+    /// only reliable pairing. Filenames are not.
     var contentID: String?
     /// "embedded" for a Google Motion Photo: a JPEG carrying its clip inside.
     var motion: String?
@@ -121,7 +121,7 @@ enum Extractor {
         let loRef = (gps[kCGImagePropertyGPSLongitudeRef] as? String) ?? "E"
         let lat = laRef == "S" ? -la : la
         let lon = loRef == "W" ? -lo : lo
-        // INHERITED: reject the null island — a 0,0 fix is a missing fix
+        // reject the null island — a 0,0 fix is a missing fix
         if abs(lat) < 0.0001 && abs(lon) < 0.0001 { return nil }
         return (lat, lon)
     }

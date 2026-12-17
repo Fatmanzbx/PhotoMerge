@@ -391,6 +391,5 @@ timezone drift abroad, bursts not recognised as bursts.
 **This log is the actual asset.** If Phase 2 happens it's the thing nobody can get
 without having done Phase 1 for real — and each entry becomes a test fixture.
 
-**Written up in [`BUILDLOG.md`](../docs/BUILDLOG.md)** — 14 entries from the first real run,
-plus a record of where `PLAN.md` was wrong and why. Read §2 of it before trusting any
-threshold in this repo on a library that is not this one.
+Thresholds in this repo were tuned on one real library; check them on yours before
+trusting them.

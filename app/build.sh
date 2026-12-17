@@ -67,7 +67,7 @@ sed -i '' "s/__VERSION__/$VERSION/g" "$APP/Contents/Info.plist"
 [ -f Resources/places.tsv ] && cp Resources/places.tsv "$APP/Contents/Resources/places.tsv"
 [ -f Resources/zh-Hans.json ] && cp Resources/zh-Hans.json "$APP/Contents/Resources/zh-Hans.json"
 
-# Bundle exiftool: the only lossless writer of the full capture-date set (SPIKES §1).
+# Bundle exiftool: the only lossless writer of the full capture-date set.
 # The script with its lib/ beside it, run by /usr/bin/perl as a separate process —
 # exiftool is GPL/Artistic, so it is shipped alongside, never linked.
 ET_HOME=""
@@ -101,9 +101,4 @@ if [ ! -x "$BIN" ]; then
     echo "BUILD FAILED: no binary at $BIN" >&2
     exit 1
 fi
-# the screenshot helper lives outside build/ because this script wipes build/
-if [ -f Tools/wid.swift ] && [ ! -x Tools/wid ]; then
-    xcrun swiftc -O Tools/wid.swift -o Tools/wid 2>/dev/null || true
-fi
-
 echo "built: $APP  ($(du -h "$BIN" | cut -f1))"

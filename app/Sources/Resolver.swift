@@ -1,7 +1,7 @@
 import Foundation
 
 /// Decides each photograph's capture time, timezone and place from what its files
-/// claim, plus what the rest of the collection knows (PLAN §7.2, §7.3).
+/// claim, plus what the rest of the collection knows.
 ///
 /// Order matters and is not arbitrary:
 ///   1. time   — a place cannot be inferred without knowing when
@@ -26,7 +26,7 @@ enum Resolver {
         var fileName: String? = nil   // an epoch-ms name is an absolute instant
         var model: String? = nil      // device habit
 
-        // Evidence from outside the image itself (BUILDLOG §2.1, INHERITED §2.7).
+        // Evidence from outside the image itself.
         /// An absolute instant: a video container's creation date, a Takeout
         /// sidecar's photoTakenTime, a Pixel or epoch filename. Never a wall clock.
         var utcInstant: Double? = nil
@@ -91,7 +91,7 @@ enum Resolver {
     }
 
     /// A place a person gave: for a folder, a range of days, or both. Applied only to
-    /// photographs nothing else could place (BUILDLOG §2.18, rule 4).
+    /// photographs nothing else could place.
     struct PlaceRule: Equatable {
         var id: Int
         var folder: String?
@@ -200,7 +200,7 @@ enum Resolver {
 
     /// Local wall clock → epoch seconds. **Requires** an offset: treating an unknown
     /// zone as UTC invents an instant nobody chose, which is how a wall clock ends up
-    /// silently six hours wrong (INHERITED §2.8). No zone, no instant — the photo
+    /// silently six hours wrong. No zone, no instant — the photo
     /// still sorts correctly within its own day by local time.
     static func epoch(_ local: String?, _ offset: String?) -> Double? {
         guard offset != nil else { return nil }
@@ -270,12 +270,12 @@ enum Resolver {
         out.reserveCapacity(inputs.count)
 
         // ---- batch detection: a timestamp shared by very many files is an export
-        // artifact, not a capture time (INHERITED §2.5).
+        // artifact, not a capture time.
         var seen: [String: Int] = [:]
         for i in inputs { for c in i.claims { if let t = c.capturedAt { seen[t, default: 0] += 1 } } }
         let batched = Set(seen.filter { $0.value >= params.batchThreshold }.keys)
 
-        // ---- 1. time: earliest plausible EXIF claim wins (INHERITED §2.6); then a
+        // ---- 1. time: earliest plausible EXIF claim wins; then a
         // filename's wall clock; then an absolute instant; the file date last.
         var utcOnly = Set<Int>()                        // indices awaiting a zone
         var pendingUTC: [Int: (u: Double, src: String)] = [:]
@@ -483,7 +483,7 @@ enum Resolver {
             }
         }
 
-        // ---- 2b. same folder, same place (BUILDLOG §2.18). A folder is usually a
+        // ---- 2b. same folder, same place. A folder is usually a
         // trip, not a place — one named for a country held three weeks and 2,000 km — so it
         // names a place only when the photographs in it that DO carry a fix are
         // all close together. The same radius as "same day": no new threshold.
@@ -538,7 +538,7 @@ enum Resolver {
             }
         }
 
-        // ---- 3. zone from place — MEASURED fixes only (INHERITED §2.16).
+        // ---- 3. zone from place — MEASURED fixes only.
         // No offline coordinate→timezone API exists on macOS and a shapefile is a
         // 50 MB dependency, so learn the mapping from this collection: every photo
         // that carries BOTH a measured fix and its own offset is an observation.
@@ -607,7 +607,7 @@ enum Resolver {
 
     /// Everything a ballot needs, grouped by day and computed once. Built so the
     /// same code path can be used to *back-test* the ballot: hide a day whose zone
-    /// is known, re-derive it, and see whether the ballot agrees (PLAN §11, M6).
+    /// is known, re-derive it, and see whether the ballot agrees.
     struct DayIndex {
         var offsetByDay: [Int: Double] = [:]
         var offsetByModelDay: [String: [Int: Double]] = [:]
@@ -683,7 +683,7 @@ enum Resolver {
             deviceOffset: deviceOffset, deviceSamples: deviceSamples)
     }
 
-    /// Ballots for whatever is still unzoned, grouped by day (PLAN §7.4).
+    /// Ballots for whatever is still unzoned, grouped by day.
     /// Proposals only — nothing here is applied.
     ///
     /// Only days whose *date* came off the photograph are offered: a day assembled

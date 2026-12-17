@@ -2,7 +2,7 @@ using System.Text;
 
 namespace PhotoMerge;
 
-/// INHERITED §2.2 — the extension lies. Type comes from magic bytes, and ISO-BMFF
+/// The extension lies. Type comes from magic bytes, and ISO-BMFF
 /// `ftyp` brands are what separate HEIC from MP4: both are BMFF containers, so
 /// container detection alone is not enough.
 public static class Sniff

@@ -16,7 +16,7 @@ public static partial class Views
 
     /// Write a clean, merged copy: one file per photograph, dated and placed, in a
     /// folder you choose. The summary is computed before anything is written, so the
-    /// consequences are visible first (PLAN §3: understand, then act).
+    /// consequences are visible first (understand, then act).
     /// `showIntro`: off in the guided Save step, whose card above already says the same.
     public static Control WriteView(bool showIntro = true) =>
         // After a complete move there is nothing left to analyse, but there is a library:

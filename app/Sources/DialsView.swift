@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Every dial shows what it would do to *this* collection before it is applied,
-/// with samples ranked by weakest evidence (PLAN §8). Nothing here writes until
+/// with samples ranked by weakest evidence. Nothing here writes until
 /// Apply, and Apply writes only the catalog.
 struct DialsView: View {
     @EnvironmentObject var engine: Engine

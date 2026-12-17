@@ -1,6 +1,6 @@
 import Foundation
 
-/// Contradictions in the resolved timezones (PLAN §11, M5: "zone audit reports 0").
+/// Contradictions in the resolved timezones.
 ///
 /// A contradiction is not a guess being wrong somewhere unknown; it is two pieces of
 /// the result that cannot both be true. Three checks, all built on geography,

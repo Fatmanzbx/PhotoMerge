@@ -154,7 +154,7 @@ public sealed class Engine
     public int? DecisionSelection;
     /// The resolver dials currently in force — what produced the stored result.
     public Resolver.Params Params = new();
-    /// Days the resolver could not zone, with the offsets it would offer (PLAN §7.4).
+    /// Days the resolver could not zone, with the offsets it would offer.
     public List<Resolver.DayBallot> Ballots = new();
     /// Days you settled yourself. Kept visible so every choice can be taken back.
     public List<Settled> SettledDays = new();
@@ -365,7 +365,7 @@ public sealed class Engine
 
     /// Read everything not yet read. Results are committed batch by batch, and
     /// groups are rebuilt every few seconds while it runs, so the first duplicates
-    /// appear long before the last file is read (PLAN §4).
+    /// appear long before the last file is read.
     private async Task ExtractAll(Catalog c, Ingest.Stop stop)
     {
         Main(() => { Progress.Stage = "reading"; Progress.Done = 0; Progress.Total = 0; });
@@ -408,7 +408,7 @@ public sealed class Engine
     public int Unread => catalog?.ScalarInt("SELECT COUNT(*) FROM file WHERE state='scanned';") ?? 0;
     public int Unreadable => catalog?.ScalarInt("SELECT COUNT(*) FROM file WHERE state='failed';") ?? 0;
 
-    /// Identity cascade, most certain first (PLAN §7.1) — the same code the tests
+    /// Identity cascade, most certain first — the same code the tests
     /// run, via `Pipeline`. Never re-implement a stage here.
     private async Task Cluster(Catalog c)
     {
@@ -419,7 +419,7 @@ public sealed class Engine
         catch (Exception e) { Main(() => Notice = L($"Grouping failed: {e.Message}. The catalog may be full or locked; nothing was lost.")); }
     }
 
-    /// Stage 4 — time, place and zone (PLAN §7.2, §7.3), honouring your choices.
+    /// Stage 4 — time, place and zone, honouring your choices.
     private void ResolveAll(Catalog c)
     {
         Main(() => { Progress.Stage = "resolving"; Progress.Done = 0; Progress.Total = 0; });
@@ -671,7 +671,7 @@ public sealed class Engine
         });
     }
 
-    // MARK: dials, previewed before applied (PLAN §8)
+    // MARK: dials, previewed before applied
 
     public static readonly int[] RadiusChoices = { 0, 2, 4, 6, 8 };
     public Preview.RadiusResult? RadiusPreview;
@@ -754,7 +754,7 @@ public sealed class Engine
         return st.Step() ? st.Text(0) : null;
     }
 
-    // MARK: writing a merged copy (ROADMAP v1.1)
+    // MARK: writing a merged copy
 
     public string? OutputRoot;
     public Act.Options ActOptions = new();

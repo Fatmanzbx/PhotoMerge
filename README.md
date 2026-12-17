@@ -152,11 +152,8 @@ commands (`dotnet run --project tests/PhotoMerge.Tests`, `./build.ps1`).
 | [`app/`](app/) | **PhotoMerge.app**, the macOS app (Swift, SwiftUI). Start here. |
 | [`win/`](win/) | **PhotoMerge.exe**, the Windows version (C#, Avalonia): the Mac app ported file for file. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Install and use: the four steps, what each button does, what the app never does. |
-| [`CHANGELOG.md`](CHANGELOG.md) · [`review.md`](review.md) | What changed in each release, and the code review that drove 1.0.1. |
-| [`app/docs/`](app/docs/) | Its design: plan, roadmap, the lessons it inherited, and technical spikes. |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed in each release. |
 | [`cli/`](cli/) | The original command-line tool (Python) the app grew out of, with its tests. |
-| [`docs/BUILDLOG.md`](docs/BUILDLOG.md) | The story of the first real merge (25,471 files) and every edge case it hit. |
-| [`docs/history/`](docs/history/) | The first requirements and plans, and the v0 script. |
 
 ## Principles
 

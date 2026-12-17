@@ -11,7 +11,7 @@ namespace PhotoMerge.App;
 public static partial class Views
 {
     /// Every dial shows what it would do to *this* collection before it is applied,
-    /// with samples ranked by weakest evidence (PLAN §8). Nothing here writes until
+    /// with samples ranked by weakest evidence. Nothing here writes until
     /// Apply, and Apply writes only the catalog.
     public static Control DialsView() => Switch(() => engine.Stats.Assets == 0, none =>
     {

@@ -1,6 +1,6 @@
 namespace PhotoMerge.Tests;
 
-/// M6's exit criterion (PLAN §11): on days whose zone *is* known, hide it and
+/// The exit test: on days whose zone *is* known, hide it and
 /// re-derive it from the ballot. The top pick must be right at least 90% of the
 /// time, and it must never be *silently* wrong — a wrong answer the ballot offered
 /// confidently is a much worse failure than one it refused to separate.
@@ -22,7 +22,7 @@ public static class Backtest
         public Dictionary<double, int> Errors = new();   // hours off, for the ones it missed
         /// How often each signal spoke. A signal that is silent everywhere means
         /// missing data, not agreement — and a score measured without it is not a
-        /// score of the design (BUILDLOG §4, suspect the instrument first).
+        /// score of the design (suspect the instrument first).
         public Dictionary<string, int> Spoke = new();
     }
 

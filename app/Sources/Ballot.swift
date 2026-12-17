@@ -2,10 +2,10 @@ import Foundation
 
 /// When a whole day has no timezone — no offset tag, no measured fix, no located
 /// neighbour in range — score every real offset by independent local signals and
-/// present a ranked ballot (PLAN §7.4).
+/// present a ranked ballot.
 ///
 /// v1 **proposes only**. Nothing is written, and a ballot that cannot separate its
-/// top two candidates says so rather than picking one (INHERITED §2.20).
+/// top two candidates says so rather than picking one.
 enum Ballot {
 
     /// Offsets that real places actually use, including the quarter- and half-hour
@@ -28,7 +28,7 @@ enum Ballot {
         var day: Int                          // days since epoch
         var photos: [Photo]
         /// Longitude of the day's place, if anything is known. An *inferred* place is
-        /// allowed here because a ballot only proposes; it may never certify (§2.16).
+        /// allowed here because a ballot only proposes; it may never certify.
         var longitude: Double?
         var longitudeIsMeasured: Bool = false
         /// Offset of the nearest day that does have one, and how many days away.
@@ -204,7 +204,7 @@ enum Ballot {
             scored.append(Candidate(offset: cand, score: sum / n, perSignal: per))
         }
         // Weights are deliberately equal: they ship unblended until back-testing on
-        // days whose zone IS known says how to combine them (PLAN §15.4). A confident
+        // days whose zone IS known says how to combine them. A confident
         // single number from unvalidated weights is the failure mode to avoid.
         // Deterministic: Swift's sort is not stable, and two candidates scoring
         // the same must not swap places between runs of the same collection.

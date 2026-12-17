@@ -1,7 +1,7 @@
 import Foundation
 
 /// A persistent exiftool process. Bundled, not linked: exiftool is Perl under
-/// GPL/Artistic, so it ships as a separate executable run as a subprocess (SPIKES §1).
+/// GPL/Artistic, so it ships as a separate executable run as a subprocess.
 /// `-stay_open` keeps one Perl interpreter alive across thousands of files — the
 /// per-invocation start-up is otherwise most of the cost.
 ///
@@ -70,7 +70,7 @@ final class ExifTool {
     }
 
     /// Write tags to a file in place. Refuses to report success on exiftool's
-    /// "0 image files updated", which is how its silent failures look (BUILDLOG §2.4).
+    /// "0 image files updated", which is how its silent failures look.
     func write(_ path: String, _ tags: [String: String], extra: [String] = []) throws {
         guard !tags.isEmpty else { return }
         // No -q: besides quieting messages it suppresses the `{ready}` marker the

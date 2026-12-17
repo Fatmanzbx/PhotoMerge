@@ -42,7 +42,7 @@ public static partial class T
                                 movies: new List<Companions.Side> { Mv(0, new[] { "X" }, new[] { "/b/totally_different.mov" }, 2.5) });
         Eq("the identifier decides, whatever the names", p.ContainsKey(0) ? p[0].Rule : null, "content identifier");
 
-        // the §2.11 failure: a long unrelated video with the same name beside the real clip
+        // a real failure: a long unrelated video with the same name beside the real clip
         p = Companions.Pair(stills: new List<Companions.Side> { St(0, none, new[] { "/a/IMG_7.JPG" }) },
                             movies: new List<Companions.Side> { Mv(0, none, new[] { "/a/IMG_7.MOV" }, 36), Mv(1, none, new[] { "/a/IMG_7(1).MOV", "/a/IMG_7.mov" }, 2.8) });
         Eq("a name alone attaches only a short clip", p.ContainsKey(0) ? p[0].Movie : (int?)null, 1);

@@ -30,7 +30,7 @@ public sealed record Facts
     /// Exposure value, from ISO, shutter and aperture. Exposure settings are a light
     /// meter: a day of outdoor photography traces a brightness curve whose plateau
     /// straddles local solar noon, which is enough to estimate a timezone with no
-    /// other photo located (PLAN §7.4).
+    /// other photo located.
     public double? Ev { get; set; }
     /// Video only.
     public double? Duration { get; set; }
@@ -38,7 +38,7 @@ public sealed record Facts
     /// An absolute instant, when the file records one (a video container).
     public double? UtcInstant { get; set; }
     /// Apple's assertion of which still and which movie make one Live Photo — the
-    /// only reliable pairing (BUILDLOG §2.11). Filenames are not.
+    /// only reliable pairing. Filenames are not.
     public string? ContentID { get; set; }
     /// "embedded" for a Google Motion Photo: a JPEG carrying its clip inside.
     public string? Motion { get; set; }
@@ -217,7 +217,7 @@ public static class Extractor
         var lat = laRef.StartsWith("S", StringComparison.OrdinalIgnoreCase) ? -la.Value : la.Value;
         var lon = loRef.StartsWith("W", StringComparison.OrdinalIgnoreCase) ? -lo.Value : lo.Value;
         if (double.IsNaN(lat) || double.IsNaN(lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180) return null;
-        // INHERITED: reject the null island — a 0,0 fix is a missing fix
+        // reject the null island — a 0,0 fix is a missing fix
         if (Math.Abs(lat) < 0.0001 && Math.Abs(lon) < 0.0001) return null;
         return (lat, lon);
     }

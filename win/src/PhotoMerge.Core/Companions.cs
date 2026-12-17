@@ -1,9 +1,9 @@
 namespace PhotoMerge;
 
 /// Live Photos and motion photos: a still and its short clip are one photograph,
-/// not two (PLAN §7.1, M4).
+/// not two.
 ///
-/// Three rules, each from a real failure (BUILDLOG §2.11):
+/// Three rules, each from a real failure:
 ///  1. Apple's `ContentIdentifier` decides. It is written into both halves and is
 ///     the camera's own assertion of which movie belongs to which still.
 ///  2. A still has **at most one** companion. A long unrelated video that merely

@@ -1,7 +1,7 @@
 import Foundation
 
-/// What a dial *would* do to this collection, before anything is applied
-/// (PLAN §8). Pure functions over data already in memory: a preview can never
+/// What a dial *would* do to this collection, before anything is applied.
+/// Pure functions over data already in memory: a preview can never
 /// write, and the same code path the real run uses produces the numbers.
 enum Preview {
 

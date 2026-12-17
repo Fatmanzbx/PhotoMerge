@@ -11,7 +11,7 @@ namespace PhotoMerge.App;
 
 public static partial class Views
 {
-    /// Any asset, and the whole chain behind it (PLAN §5, "why is this here?").
+    /// Any asset, and the whole chain behind it.
     /// Opens on what was *worked out* — the things worth checking — not on the 95% that
     /// was simply read off a file.
     public static Control DecisionsView() => Switch(() => engine.Stats.Assets == 0, none =>

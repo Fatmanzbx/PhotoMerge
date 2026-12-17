@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace PhotoMerge;
 
 /// Video facts. A re-encoded video shares no bytes with its original, so identity
-/// rests on duration plus sampled frames (INHERITED §5, tier D).
+/// rests on duration plus sampled frames (tier D).
 public sealed record VideoFacts
 {
     public double Duration { get; set; }
@@ -21,7 +21,7 @@ public sealed record VideoFacts
     public string? CapturedAt { get; set; }
     public string? UtcOffset { get; set; }
     /// The container's own creation date. QuickTime defines it as UTC, so it is an
-    /// instant — never a wall clock (INHERITED §2.7).
+    /// instant — never a wall clock.
     public double? UtcInstant { get; set; }
     public string? ContentID { get; set; }
     public double? Lat { get; set; }

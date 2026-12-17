@@ -363,7 +363,7 @@ enum Ingest {
         }
     }
 
-    /// Performance cores — measured: 10 beats 14 on this hardware (SPIKES §3).
+    /// Performance cores — measured: 10 beats 14 on this hardware.
     static let workers: Int = {
         var n: Int32 = 0; var sz = MemoryLayout<Int32>.size
         if sysctlbyname("hw.perflevel0.logicalcpu", &n, &sz, nil, 0) == 0, n > 0 { return Int(n) }
