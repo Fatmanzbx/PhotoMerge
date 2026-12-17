@@ -138,7 +138,7 @@ struct WriteView: View {
             Card {
                 VStack(alignment: .leading, spacing: D.Space.m) {
                     HStack(spacing: 22) {
-                        Metric(value: "\(s.photographs)", label: "photographs")
+                        Metric(value: "\(s.photographs)", label: L("photographs"))
                         Metric(value: "\(s.clips)", label: L("live clips"))
                         Metric(value: "\(engine.stats.duplicates)", label: L("duplicates left out"),
                                tint: engine.stats.duplicates > 0 ? D.keep : nil)

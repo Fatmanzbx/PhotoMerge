@@ -48,28 +48,40 @@ struct FillView: View {
 
     // MARK: toolbar
 
+    /// One row where it fits; in a narrow pane the buttons go to a second row
+    /// (the filter was cut off at the left).
     private var toolbar: some View {
-        HStack(spacing: D.Space.m) {
-            Picker("", selection: $engine.fillFilter) {
-                ForEach(Manual.Filter.allCases) { Text(Ldyn($0.rawValue)).tag($0) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: D.Space.m) { filter; Spacer(minLength: D.Space.s); buttons }
+            VStack(alignment: .leading, spacing: D.Space.s) {
+                HStack(spacing: D.Space.m) { filter; Spacer(minLength: 0) }
+                HStack(spacing: D.Space.m) { buttons; Spacer(minLength: 0) }
             }
-            .labelsHidden().fixedSize()
-            .id(Lang.chinese)   // a pop-up keeps its old title when its items change language
-            Text(L("\(engine.fillRows.count) shown") + (selected.isEmpty ? "" : L(" · \(selected.count) selected")))
-                .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-            Spacer(minLength: D.Space.s)
-            // no ⌘A here: it would take ⌘A away from the coordinate field
-            Button(L("Select all")) { selected = Set(engine.fillRows.map(\.id)) }
-                .disabled(engine.fillRows.isEmpty).fixedSize()
-            Button(L("Select none")) { selected.removeAll(); anchor = nil }
-                .disabled(selected.isEmpty).fixedSize()
-            Image(systemName: "photo").font(.system(size: 15)).foregroundStyle(.tertiary)
-            Slider(value: $side, in: 64...200).frame(width: 70)
-            Image(systemName: "photo").font(.system(size: 20)).foregroundStyle(.tertiary)
         }
         .controlSize(.regular)
         .padding(.horizontal, D.Space.m).padding(.vertical, D.Space.s)
+    }
+
+    @ViewBuilder private var filter: some View {
+        Picker("", selection: $engine.fillFilter) {
+            ForEach(Manual.Filter.allCases) { Text(Ldyn($0.rawValue)).tag($0) }
+        }
+        .labelsHidden().fixedSize()
+        .id(Lang.chinese)   // a pop-up keeps its old title when its items change language
+        Text(L("\(engine.fillRows.count) shown") + (selected.isEmpty ? "" : L(" · \(selected.count) selected")))
+            .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
+            .lineLimit(1).fixedSize()
+    }
+
+    @ViewBuilder private var buttons: some View {
+        // no ⌘A here: it would take ⌘A away from the coordinate field
+        Button(L("Select all")) { selected = Set(engine.fillRows.map(\.id)) }
+            .disabled(engine.fillRows.isEmpty).fixedSize()
+        Button(L("Select none")) { selected.removeAll(); anchor = nil }
+            .disabled(selected.isEmpty).fixedSize()
+        Image(systemName: "photo").font(.system(size: 15)).foregroundStyle(.tertiary)
+        Slider(value: $side, in: 64...200).frame(width: 70)
+        Image(systemName: "photo").font(.system(size: 20)).foregroundStyle(.tertiary)
     }
 
     // MARK: grid

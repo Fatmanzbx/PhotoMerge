@@ -249,10 +249,10 @@ struct GroupsView: View {
                     }
                 }
                 .listStyle(.inset)
-                .frame(minWidth: 296, idealWidth: 330, maxWidth: 420)
+                .frame(minWidth: 280, idealWidth: 320, maxWidth: 360)
 
                 if let id = selected, let g = engine.groups.first(where: { $0.id == id }) {
-                    GroupDetail(group: g)
+                    GroupDetail(group: g).frame(minWidth: 420)
                 } else {
                     EmptyState(icon: "sidebar.right",
                                title: L("Select a group"),
@@ -444,6 +444,8 @@ struct GroupDetail: View {
     @EnvironmentObject var engine: Engine
     let group: Engine.Group
     @State private var compare = false
+    /// Too narrow for a copy's button beside it (the advanced pane, a small window).
+    @State private var narrow = false
     /// A choice that would leave the Live Photo behind, waiting for a yes.
     @State private var pending: Engine.FileRow?
 
@@ -464,6 +466,18 @@ struct GroupDetail: View {
         group.files.filter { $0.role == "canonical" } + group.files.filter { $0.role == "companion" }
     }
     private var leftOut: [Engine.FileRow] { group.files.filter { $0.role == "duplicate" } }
+    /// This group's extras, now: to the Trash, ⌘Z puts them back.
+    @ViewBuilder private var trashButton: some View {
+        if !trashable.isEmpty {
+            Button { engine.tidy(only: Set(trashable.map(\.fileID))) } label: {
+                Label(trashable.count == leftOut.count ? L("Move this group's extras to the Trash")
+                                                       : L("Move \(trashable.count) of them to the Trash"),
+                      systemImage: "trash")
+            }
+            .disabled(engine.progress.running)
+            .help(L("The copy being kept stays where it is. ⌘Z or the Trash puts them back."))
+        }
+    }
     /// The extras Tidy will move: never one in a Photos library, or one holding what
     /// its kept copy lacks.
     private var trashable: [Tidy.Candidate] {
@@ -501,6 +515,9 @@ struct GroupDetail: View {
     }
 
     var body: some View {
+        // the width offered, not the width taken: a wide layout must not hold
+        // itself in place by pushing the pane wider
+        GeometryReader { g in
         ScrollView {
             VStack(alignment: .leading, spacing: D.Space.l) {
                 // headline
@@ -523,25 +540,24 @@ struct GroupDetail: View {
                 }
                 VStack(spacing: 0) {
                     ForEach(kept, id: \.id) { f in
-                        CopyRow(file: f, group: group, number: number(f), choose: choose)
+                        CopyRow(file: f, group: group, number: number(f), choose: choose, narrow: narrow)
                     }
                 }
                 .background(D.keep.opacity(0.06), in: RoundedRectangle(cornerRadius: D.Radius.card))
                 .overlay(RoundedRectangle(cornerRadius: D.Radius.card).strokeBorder(D.keep.opacity(0.45), lineWidth: 1))
 
                 if !leftOut.isEmpty {
-                    HStack {
-                        SectionLabel(text: L("Left out · \(byteString(group.wasted))"))
-                        Spacer()
-                        // this group's extras, now: to the Trash, ⌘Z puts them back
-                        if !trashable.isEmpty {
-                            Button { engine.tidy(only: Set(trashable.map(\.fileID))) } label: {
-                                Label(trashable.count == leftOut.count ? L("Move this group's extras to the Trash")
-                                                                       : L("Move \(trashable.count) of them to the Trash"),
-                                      systemImage: "trash")
-                            }
-                            .disabled(engine.progress.running)
-                            .help(L("The copy being kept stays where it is. ⌘Z or the Trash puts them back."))
+                    // narrow: the button under the heading, not squeezed beside it
+                    if narrow {
+                        VStack(alignment: .leading, spacing: D.Space.s) {
+                            SectionLabel(text: L("Left out · \(byteString(group.wasted))"))
+                            trashButton
+                        }
+                    } else {
+                        HStack {
+                            SectionLabel(text: L("Left out · \(byteString(group.wasted))"))
+                            Spacer()
+                            trashButton
                         }
                     }
                     // not while a rescan is under way: what was just moved is not counted yet
@@ -554,7 +570,7 @@ struct GroupDetail: View {
                     }
                     VStack(spacing: D.Space.s) {
                         ForEach(leftOut, id: \.id) { f in
-                            CopyRow(file: f, group: group, number: number(f), choose: choose)
+                            CopyRow(file: f, group: group, number: number(f), choose: choose, narrow: narrow)
                                 .overlay(RoundedRectangle(cornerRadius: D.Radius.card).strokeBorder(.quaternary, lineWidth: 0.5))
                         }
                     }
@@ -587,6 +603,9 @@ struct GroupDetail: View {
                 }
             }
             .padding(20)
+        }
+        .onAppear { narrow = g.size.width < 640 }
+        .onChange(of: g.size.width < 640) { _, n in narrow = n }
         }
         .sheet(isPresented: $compare) { CompareView(files: choosable) }
         .alert(L("This copy is not the Live Photo"),
@@ -721,9 +740,28 @@ struct CopyRow: View {
     var group: Engine.Group? = nil
     var number: Int? = nil
     var choose: ((Engine.FileRow) -> Void)? = nil
+    /// Too narrow for the button at the right: it goes under the text.
+    var narrow = false
     @State private var hovering = false
 
     private var chosenByYou: Bool { file.reason == "kept: you chose this copy" }
+
+    private var size: some View {
+        HStack(spacing: D.Space.s) {
+            Text("\(file.w) × \(file.h)")
+            Text(byteString(file.bytes))
+        }
+        .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
+        .lineLimit(1).fixedSize()
+    }
+
+    @ViewBuilder private var keepButton: some View {
+        if file.role == "duplicate", !file.isClip, let choose {
+            Button(L("Keep this one instead")) { choose(file) }
+                .controlSize(.large).fixedSize()
+                .disabled(engine.progress.running)
+        }
+    }
 
     /// What this file is, in a line.
     private var detail: String? {
@@ -747,11 +785,9 @@ struct CopyRow: View {
                     } else {
                         Badge(text: L("DUPLICATE"), color: .secondary)
                     }
-                    Text("\(file.w) × \(file.h)")
-                        .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
-                    Text(byteString(file.bytes))
-                        .font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary)
+                    if !narrow { size }
                 }
+                if narrow { size }   // its own line: beside the badge it was too wide
                 Text((file.path as NSString).lastPathComponent)
                     .font(.system(size: 21, weight: .medium))
                     .textSelection(.enabled)
@@ -777,13 +813,10 @@ struct CopyRow: View {
                     }
                 }
                 .padding(.top, 1)
+                if narrow { keepButton.padding(.top, D.Space.xs) }
             }
             Spacer(minLength: 0)
-            if file.role == "duplicate", !file.isClip, let choose {
-                Button(L("Keep this one instead")) { choose(file) }
-                    .controlSize(.large)
-                    .disabled(engine.progress.running)
-            }
+            if !narrow { keepButton }
             if let number {
                 Text("\(number)")
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
@@ -1163,8 +1196,10 @@ struct CoverageCard: View {
                 Ring(fraction: total > 0 ? Double(have) / Double(total) : 0)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1).fixedSize()   // "Timezone" broke in two
                     Text(L("\(have.formatted()) of \(total.formatted())"))
                         .font(.system(size: 16).monospacedDigit()).foregroundStyle(.secondary)
+                        .lineLimit(1).fixedSize()
                     Text(note).font(.system(size: 15)).foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

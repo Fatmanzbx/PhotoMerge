@@ -61,18 +61,20 @@ struct Metric: View {
     var tint: Color? = nil
     var fraction: Double? = nil
     var help: String? = nil
+    /// Smaller, for a window too narrow for the full row.
+    var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(value)
-                .font(.system(size: 32, weight: .semibold, design: .rounded))
+                .font(.system(size: compact ? 25 : 32, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint ?? .primary)
                 .contentTransition(.numericText())
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             Text(label.uppercased())
-                .font(.system(size: 14, weight: .semibold))
-                .tracking(0.8)
+                .font(.system(size: compact ? 12 : 14, weight: .semibold))
+                .tracking(compact ? 0.3 : 0.8)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             if let fraction {
@@ -215,6 +217,7 @@ struct Badge: View {
         Text(text)
             .font(.system(size: 14, weight: .bold))
             .tracking(0.4)
+            .lineLimit(1).fixedSize()   // "DUPLICATE" stacked letter by letter in a narrow pane
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(color.opacity(0.16), in: Capsule())

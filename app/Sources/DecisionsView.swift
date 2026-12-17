@@ -46,7 +46,7 @@ struct DecisionsView: View {
                         .listStyle(.inset)
                     }
                 }
-                .frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+                .frame(minWidth: 250, idealWidth: 280, maxWidth: 340)
 
                 if let id = engine.decisionSelection, let a = engine.asset(id) {
                     DecisionDetail(asset: a, steps: Decisions.explain(a, params: engine.params))
@@ -87,6 +87,7 @@ struct DecisionRow: View {
                 HStack(spacing: D.Space.s) {
                     Text(row.localTime.map(pretty) ?? L("Undated"))
                         .font(.system(size: 22, weight: .medium)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.75)   // one line in a narrow list
                     if row.copies > 1 { Badge(text: "×\(row.copies)") }
                 }
                 HStack(spacing: 4) {
@@ -164,6 +165,19 @@ struct StepCard: View {
     @Environment(\.languageTick) private var languageTick   // redrawn in a new language
     let step: Decisions.Step
 
+    private var answer: some View {
+        Text(step.answer)
+            .font(.system(size: 22, weight: .medium)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.8)
+    }
+
+    private var status: some View {
+        Text(label)
+            .font(.system(size: 18, weight: .semibold)).tracking(0.4)
+            .foregroundStyle(tint)
+            .fixedSize()
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: D.Space.m) {
             Image(systemName: icon)
@@ -175,20 +189,23 @@ struct StepCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: D.Space.s) {
                     Text(step.topic)
                         .font(.system(size: 15).weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(width: 64, alignment: .leading)
-                    Text(step.answer)
-                        .font(.system(size: 22, weight: .medium)).monospacedDigit()
-                        .lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: D.Space.s)
-                    Text(label)
-                        .font(.system(size: 18, weight: .semibold)).tracking(0.4)
-                        .foregroundStyle(tint)
-                        .fixedSize()
+                        .lineLimit(1)
+                        .frame(width: 80, alignment: .leading)   // "Timezone" broke in two at 64
+                    // the answer and its label side by side where they fit; in a narrow
+                    // pane the label goes under it (the date was cut to "15 D…")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: D.Space.s) {
+                            answer
+                            Spacer(minLength: D.Space.s)
+                            status
+                        }
+                        VStack(alignment: .leading, spacing: 2) { answer; status }
+                    }
                 }
                 Text(step.why)
                     .font(.system(size: 18)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 72)
+                    .padding(.leading, 88)   // under the answer: the topic's 80 and the gap
             }
         }
         .padding(D.Space.m)

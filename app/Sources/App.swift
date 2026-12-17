@@ -207,7 +207,7 @@ struct AdvancedView: View {
                 }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 300)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 300)
             .safeAreaInset(edge: .top) { BackToSteps() }
             .safeAreaInset(edge: .bottom) { SidebarFooter() }
         } detail: {
@@ -285,53 +285,65 @@ struct SidebarFooter: View {
 struct Scoreboard: View {
     @EnvironmentObject var engine: Engine
 
+    /// The full row where it fits; smaller where it does not; and, in the narrowest
+    /// window, scrolled sideways. It never pushes the page wider than the window,
+    /// which cut off the sidebar and the right edge at the default size.
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(compact: false)
+            row(compact: true)
+            ScrollView(.horizontal, showsIndicators: false) { row(compact: true) }
+        }
+        .background(.bar)
+    }
+
+    private func row(compact: Bool) -> some View {
         let s = engine.stats
-        HStack(alignment: .top, spacing: 0) {
-            group {
-                Metric(value: s.files.formatted(), label: L("files"))
-                Metric(value: s.assets.formatted(), label: s.assets == 1 ? L("photograph") : L("photographs"))
+        return HStack(alignment: .top, spacing: 0) {
+            group(compact) {
+                Metric(value: s.files.formatted(), label: L("files"), compact: compact)
+                Metric(value: s.assets.formatted(), label: s.assets == 1 ? L("photograph") : L("photographs"), compact: compact)
             }
-            sep
-            group {
+            sep(compact)
+            group(compact) {
                 Metric(value: s.duplicates.formatted(), label: L("duplicates"),
                        tint: s.duplicates > 0 ? D.attention : nil,
-                       help: L("Extra copies of a photograph you already have"))
+                       help: L("Extra copies of a photograph you already have"), compact: compact)
                 Metric(value: byteString(s.wastedBytes), label: L("recoverable"),
-                       tint: s.wastedBytes > 0 ? D.attention : nil)
+                       tint: s.wastedBytes > 0 ? D.attention : nil, compact: compact)
             }
-            sep
-            group {
+            sep(compact)
+            group(compact) {
                 Metric(value: "\(s.pctDated)%", label: L("dated"),
-                       fraction: Double(s.pctDated) / 100)
+                       fraction: Double(s.pctDated) / 100, compact: compact)
                 Metric(value: "\(s.pctZoned)%", label: L("zone"),
-                       fraction: Double(s.pctZoned) / 100)
+                       fraction: Double(s.pctZoned) / 100, compact: compact)
                 Metric(value: "\(s.pctLocated)%", label: L("place"),
-                       fraction: Double(s.pctLocated) / 100)
+                       fraction: Double(s.pctLocated) / 100, compact: compact)
             }
             if s.inferredPlace + s.guessedTime > 0 {
-                sep
-                group {
+                sep(compact)
+                group(compact) {
                     Metric(value: "\(s.inferredPlace + s.guessedTime)", label: L("estimated"),
                            tint: D.attention,
-                           help: L("\(s.inferredPlace) places and \(s.guessedTime) dates the app worked out rather than read"))
+                           help: L("\(s.inferredPlace) places and \(s.guessedTime) dates the app worked out rather than read"),
+                           compact: compact)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, compact ? 16 : 20)
         .padding(.vertical, D.Space.m)
-        .background(.bar)
     }
 
-    private var sep: some View {
+    private func sep(_ compact: Bool) -> some View {
         Rectangle().fill(.quaternary)
-            .frame(width: 1, height: 34)
-            .padding(.horizontal, 18)
+            .frame(width: 1, height: compact ? 28 : 34)
+            .padding(.horizontal, compact ? 10 : 18)
     }
 
-    private func group<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        HStack(alignment: .top, spacing: 22) { c() }
+    private func group<C: View>(_ compact: Bool, @ViewBuilder _ c: () -> C) -> some View {
+        HStack(alignment: .top, spacing: compact ? 14 : 22) { c() }
     }
 }
 

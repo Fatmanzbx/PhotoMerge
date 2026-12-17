@@ -186,6 +186,7 @@ struct RadiusTable: View {
                         Text(label(r.radius))
                         if r.radius == applied { Badge(text: L("APPLIED"), color: D.keep) }
                     }
+                    .fixedSize()   // "Recommended" broke in three
                     .gridColumnAlignment(.leading)
                     Text("\(r.duplicates)")
                     Text("\(r.variants)").foregroundStyle(r.variants > 0 ? D.attention : .primary)
@@ -272,11 +273,11 @@ struct PlaceSummary: View {
         let lost = result.changes.filter { $0.kind == .lost }.count
         let moved = result.changes.count - gained - lost
         HStack(spacing: 22) {
-            Metric(value: "\(result.located)", label: "located",
+            Metric(value: "\(result.located)", label: L("located"),
                    fraction: total > 0 ? Double(result.located) / Double(total) : nil)
-            Metric(value: "+\(gained)", label: "gained", tint: gained > 0 ? D.attention : nil)
-            Metric(value: "−\(lost)", label: "lost")
-            Metric(value: "\(moved)", label: "moved", tint: moved > 0 ? D.attention : nil)
+            Metric(value: "+\(gained)", label: L("gained"), tint: gained > 0 ? D.attention : nil)
+            Metric(value: "−\(lost)", label: L("lost"))
+            Metric(value: "\(moved)", label: L("moved"), tint: moved > 0 ? D.attention : nil)
             Spacer()
             if result.changes.isEmpty {
                 Text(L("No photograph's place would change."))
