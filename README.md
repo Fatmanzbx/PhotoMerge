@@ -3,8 +3,8 @@
 <img src="app/Resources/AppIcon-1024.png" width="112" align="right" alt="PhotoMerge icon">
 
 **PhotoMerge turns photos scattered over many folders into one clean library on your
-Mac: each photo once, named by the day it was taken, with its date and place written in.
-Your original folders stay as they are.**
+Mac or Windows PC: each photo once, named by the day it was taken, with its date and
+place written in. Your original folders stay as they are.**
 
 <img src="docs/images/before-after.png" width="800" alt="Before: 42 files in 16 folders, including extra copies. After: 38 files in one library, one per photo, named by date; extra copies left out; a photo with no date keeps its name under Undated.">
 
@@ -12,15 +12,20 @@ Your original folders stay as they are.**
 
 ## Get started in 3 steps
 
-1. **Download** `PhotoMerge-1.0.3.dmg` from the
-   **[latest release](https://github.com/Fatmanzbx/PhotoMerge/releases/latest)**. Open it
-   and drag **PhotoMerge** into **Applications**.
-   The first time you open it, macOS says it can't check the app for malware. This happens
-   because PhotoMerge is free and open source and isn't sold through Apple, not because
-   anything is wrong with it. [Opening it the first time](#opening-it-the-first-time)
-   shows the one extra click.
-2. **Add your photos.** Drag in folders, a Google Takeout, an old backup drive, or click
-   **Add my Photos library**. PhotoMerge only reads them. It shows the duplicates it finds
+1. **Download** the one for your computer:
+
+   | | |
+   |---|---|
+   | **Mac** | **[Download PhotoMerge for Mac](https://github.com/Fatmanzbx/PhotoMerge/releases/download/v1.0.3/PhotoMerge-1.0.3.dmg)** (`PhotoMerge-1.0.3.dmg`). Open it and drag **PhotoMerge** into **Applications**. |
+   | **Windows** | **[Download PhotoMerge for Windows](https://github.com/Fatmanzbx/PhotoMerge/releases/download/v1.0.3/PhotoMerge-1.0.3-win-x64.zip)** (`PhotoMerge-1.0.3-win-x64.zip`). Unzip it anywhere and double-click **PhotoMerge.exe**. Nothing to install. |
+
+   The first time you open it, macOS or Windows warns you about it. This happens because
+   PhotoMerge is free and open source and isn't signed with a paid certificate, not
+   because anything is wrong with it. [Opening it the first time](#opening-it-the-first-time)
+   shows the one extra click. Older versions are on the
+   [releases page](https://github.com/Fatmanzbx/PhotoMerge/releases).
+2. **Add your photos.** Drag in folders, a Google Takeout, an old backup drive, or on a Mac
+   click **Add my Photos library**. PhotoMerge only reads them. It shows the duplicates it finds
    and works out dates and places. Looking these over is optional.
 3. **Save.** Choose an empty folder and click **Write merged copy**. Before you do, **See
    every file** lists each photo and its new name. Afterwards a summary shows what was
@@ -28,8 +33,12 @@ Your original folders stay as they are.**
 
 <img src="docs/images/app-duplicates.png" width="800" alt="The Duplicates step: 4 extra copies of 3 photos, the copy kept and why, with a Continue button.">
 
-macOS 14 Sonoma or newer, on Apple silicon. An Intel build is included but hasn't been
-tried on an Intel Mac yet. The full walkthrough is in **[Install and use](docs/GUIDE.md)**.
+**Mac:** macOS 14 Sonoma or newer, on Apple silicon. An Intel build is included but hasn't
+been tried on an Intel Mac yet. **Windows:** Windows 10 or 11, 64-bit. The Windows version
+is new in 1.0.3: its tests run on Windows for every change, but few people have used it
+yet. The full walkthrough is in **[Install and use](docs/GUIDE.md)**. It shows the Mac
+version; on Windows, read *Recycle Bin* for Trash, *File Explorer* for Finder and *Ctrl*
+for ⌘.
 
 ## Is it safe for my photos?
 
@@ -65,8 +74,12 @@ tried on an Intel Mac yet. The full walkthrough is in **[Install and use](docs/G
 
 ## Opening it the first time
 
-PhotoMerge isn't signed with a paid Apple Developer ID. macOS therefore blocks the first
-launch until you allow it once:
+PhotoMerge isn't signed with a paid certificate, so your computer asks you to allow it
+once.
+
+### On a Mac
+
+macOS blocks the first launch until you allow it:
 
 - **macOS 15 Sequoia and later:** double-click PhotoMerge and click **Done** in the warning.
   Open **System Settings → Privacy & Security**, scroll down to *Security*, and next to
@@ -81,8 +94,15 @@ quarantined. Run this once in Terminal, then open it again:
 xattr -d com.apple.quarantine /Applications/PhotoMerge.app
 ```
 
+### On Windows
+
+If a blue *"Windows protected your PC"* window appears, click **More info**, then **Run
+anyway**. If Windows says the file was blocked, right-click `PhotoMerge.exe`, choose
+**Properties**, tick **Unblock** at the bottom of the *General* tab, and click **OK**.
+`Read me first.txt` in the zip says the same.
+
 Not comfortable with that? You can build the app from this source yourself (below).
-Each release also lists the SHA-256 checksum of its download.
+Each release also lists the SHA-256 checksum of its downloads.
 
 ## Questions
 
@@ -102,7 +122,11 @@ new name.
 names under `Undated/`, and photos without a place simply get none written. Filling them
 in is optional.
 
-**Windows?** A Windows version is being ported; it isn't released yet.
+**Is the Windows version the same?** Yes: the same steps, the same safety rules, and
+English or Simplified Chinese. Tidy in place moves extra copies to the Recycle Bin; copies
+on a drive without one (a network share, a memory card) are left where they are. There's
+no Photos library button, since Apple Photos is a Mac app. The small differences are listed in
+[`win/README.md`](win/README.md#where-it-differs-from-the-mac-app).
 
 ## Build it yourself
 
@@ -118,11 +142,15 @@ open build/PhotoMerge.app
 Needs macOS 14 or later and Xcode (for SwiftUI's macro plugin). See
 [`app/README.md`](app/README.md) for how it works inside.
 
+The Windows version needs the .NET 11 SDK; [`win/README.md`](win/README.md) has the
+commands (`dotnet run --project tests/PhotoMerge.Tests`, `./build.ps1`).
+
 ## Repository
 
 | | |
 |---|---|
 | [`app/`](app/) | **PhotoMerge.app**, the macOS app (Swift, SwiftUI). Start here. |
+| [`win/`](win/) | **PhotoMerge.exe**, the Windows version (C#, Avalonia): the Mac app ported file for file. |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Install and use: the four steps, what each button does, what the app never does. |
 | [`CHANGELOG.md`](CHANGELOG.md) · [`review.md`](review.md) | What changed in each release, and the code review that drove 1.0.1. |
 | [`app/docs/`](app/docs/) | Its design: plan, roadmap, the lessons it inherited, and technical spikes. |
@@ -148,6 +176,8 @@ Needs macOS 14 or later and Xcode (for SwiftUI's macro plugin). See
 - Writing metadata: [ExifTool](https://exiftool.org) by Phil Harvey, under the Perl
   licence (GPL or Artistic). It isn't in this repository; `build.sh` copies an installed
   ExifTool into the app, unmodified, where it runs as a separate program.
+- The Windows zip also carries ExifTool and an LGPL build of [FFmpeg](https://ffmpeg.org),
+  unmodified, each as a separate program; see [`win/THIRD-PARTY.md`](win/THIRD-PARTY.md).
 
 ## License
 

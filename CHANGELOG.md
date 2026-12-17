@@ -1,10 +1,19 @@
 # Changes
 
-## 1.0.3 (unreleased)
+## 1.0.3 — 2026-12-17
 
-Everything since 1.0.2: the safety fixes from the December audit (`PLAN.md`), the move
-for nearly full disks, a Chinese option, and a pass to make the app simpler for someone
-using it for the first time.
+Everything since 1.0.2: the safety fixes from the December audit, the move for nearly
+full disks, a Chinese option, a pass to make the app simpler for someone using it for
+the first time, and **the first Windows version**.
+
+**Windows**
+- **PhotoMerge for Windows** (`PhotoMerge-1.0.3-win-x64.zip`, Windows 10 or 11, 64-bit):
+  the Mac app ported file for file to C# and Avalonia, with every change below, the same
+  716 tests, English and Simplified Chinese. Unzip and run; nothing to install. See
+  [`win/README.md`](win/README.md) for where it differs.
+- When Windows can't put a file in the Recycle Bin (it's larger than the bin allows, or
+  the drive is set to delete at once), the file is left where it is and the app says so.
+  It is never deleted outright.
 
 **Safety**
 - **A second save never deletes a clean copy because its original went away (D1, D2).**
