@@ -1416,6 +1416,50 @@ func testLocalDifference() {
     } else { check("items", false) }
 }
 
+/// The list shown before a save (and saved after it) is what the save does: the same
+/// files under the same names, and every extra copy named with the copy it shadows.
+func testPlanList() {
+    print("\nthe save, file by file")
+    guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pm-list-\(UUID().uuidString)")
+    let src = dir.appendingPathComponent("src"), out = dir.appendingPathComponent("out")
+    try? FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    writeJPEG(src.appendingPathComponent("A.jpg"), seed: 1, side: 200, exifDate: "2019:07:14 12:00:00")
+    try? FileManager.default.copyItem(at: src.appendingPathComponent("A.jpg"), to: src.appendingPathComponent("A copy.jpg"))
+    writeJPEG(src.appendingPathComponent("B.jpg"), seed: 2, side: 200, exifDate: "2019:07:15 09:30:00")
+    writeJPEG(src.appendingPathComponent("C.jpg"), seed: 3, side: 200)            // no date: keeps its name
+    guard let c = try? Catalog(url: dir.appendingPathComponent("c.sqlite")) else { check("opens", false); return }
+    try? c.transaction { let st = try c.prepare("INSERT INTO source(path, added_at) VALUES(?,0);")
+                         st.bind(1, src.path).done(); st.finalize() }
+    _ = Ingest.scan(c); _ = Ingest.extract(c, workers: 2)
+    _ = try? Pipeline.cluster(c, radius: 4); _ = try? Pipeline.resolve(c)
+
+    let before = PlanList.preview(c)
+    let photos = before.filter { $0.kind == .photo }, left = before.filter { $0.kind == .leftOut }
+    eq("the preview lists every photo", photos.count, 3)
+    eq("and the one extra copy", left.count, 1)
+    check("naming the copy it is an extra of", left.first.map { ($0.kept as NSString).lastPathComponent.hasPrefix("A") } == true)
+    check("an extra copy has no place in the library", left.allSatisfy { $0.target.isEmpty })
+    eq("an undated photo keeps its name", photos.first { $0.source.hasSuffix("/C.jpg") }?.target, "Undated/C.jpg")
+    let sm = Act.summary(c, options: .init())
+    check("the rename example is a real photo and its new name",
+          ["A.jpg", "A copy.jpg", "B.jpg"].contains(sm.exampleFrom) && sm.exampleTo.hasPrefix("2019/07/2019071"))
+    eq("and it says so for a dated photo only", sm.exampleTo.hasPrefix("Undated/"), false)
+    let csv = PlanList.csv(before)
+    eq("the CSV has a header and a row per file", csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }.count, 5)
+
+    guard let r = try? Act.run(c, root: out.path, workers: 2) else { check("runs", false); return }
+    eq("three written", r.written, 3)
+    let after = PlanList.done(c, root: out.path)
+    eq("afterwards the list holds what was written, under the names promised",
+       Set(after.filter { $0.kind == .photo }.map(\.target)), Set(photos.map(\.target)))
+    check("and every one of them is there",
+          after.filter { $0.kind == .photo }.allSatisfy { FileManager.default.fileExists(atPath: out.appendingPathComponent($0.target).path) })
+    eq("with the extra copy still listed as left out", after.filter { $0.kind == .leftOut }.count, 1)
+    check("and no file was written beside the photos for the list", !FileManager.default.fileExists(atPath: out.appendingPathComponent("PhotoMerge — saved.csv").path))
+}
+
 func testAct() {
     print("\nwriting a merged copy")
     guard ExifTool.locate() != nil else { print("    (exiftool not installed — skipped)"); return }
@@ -2964,6 +3008,7 @@ testTakeoutEndToEnd()
 testCompanions()
 testExifTool()
 testAct()
+testPlanList()
 testSaveAgain()
 testLocalDifference()
 testAudit()

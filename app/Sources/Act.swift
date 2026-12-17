@@ -1207,6 +1207,9 @@ enum Act {
         var zonesWorkedOut = 0     // an offset written that was inferred
         var bytes = 0
         var sample: [String] = []
+        /// One real rename, to show what happens to names: `IMG_0001.JPG` and the
+        /// path it gets. Empty when no photo has a date to be named by.
+        var exampleFrom = "", exampleTo = ""
     }
 
     static func summary(_ c: Catalog, options: Options) -> Summary {
@@ -1218,6 +1221,9 @@ enum Act {
         s.undated = items.filter { $0.target.hasPrefix("Undated/") }.count
         s.inUTC = items.filter { $0.target.contains("Z.") }.count
         s.sample = Array(items.prefix(8).map(\.target))
+        if let e = items.first(where: { $0.role == "canonical" && !$0.target.hasPrefix("Undated/") }) {
+            s.exampleFrom = (e.source as NSString).lastPathComponent; s.exampleTo = e.target
+        }
         s.bytes = c.scalarInt("""
             SELECT COALESCE(SUM(f.size),0) FROM member m JOIN file f ON f.id = m.file_id
             WHERE m.role IN ('canonical','companion');

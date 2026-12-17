@@ -351,6 +351,9 @@ struct Scoreboard: View {
 
 struct StatusBar: View {
     @EnvironmentObject var engine: Engine
+    /// When the current stage (or its total) began, and how far along it was: the
+    /// rate since then gives the time left.
+    @State private var clock = (at: Date(), done: 0)
 
     var body: some View {
         let p = engine.progress
@@ -364,6 +367,9 @@ struct StatusBar: View {
                         .frame(width: 160)
                     Text(L("\(p.done) of \(p.total)"))
                         .font(.system(size: 15)).monospacedDigit().foregroundStyle(.secondary)
+                    if let left = timeLeft(p) {
+                        Text(left).font(.system(size: 15)).foregroundStyle(.secondary)
+                    }
                 } else if p.done > 0 {
                     Text(L("\(p.done) files"))
                         .font(.system(size: 15)).monospacedDigit().foregroundStyle(.secondary)
@@ -386,13 +392,25 @@ struct StatusBar: View {
                      : L("Reading and reviewing change no file. Saving does only what you choose there.")))
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                 Spacer()
-                Text(L("\(engine.workerCount) cores"))
-                    .font(.system(size: 18)).foregroundStyle(.quaternary)
             }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
         .background(.bar)
+        .onChange(of: "\(p.stage)|\(p.total)") { clock = (Date(), p.done) }
+    }
+
+    /// "about 4 minutes left", once there is enough of a run to judge by; nothing
+    /// for a run that will be over in a few seconds anyway.
+    private func timeLeft(_ p: Engine.Progress) -> String? {
+        let elapsed = Date().timeIntervalSince(clock.at), did = p.done - clock.done
+        guard p.total > 0, elapsed > 5, did > 0, p.done < p.total else { return nil }
+        let rest = Double(p.total - p.done) * elapsed / Double(did)
+        if rest < 20 { return nil }
+        if rest < 90 { return L("about a minute left") }
+        let m = Int((rest / 60).rounded())
+        if m < 120 { return L("about \(m) minutes left") }
+        return L("about \(Int((rest / 3600).rounded())) hours left")
     }
 
     private func stageLabel(_ s: String) -> String {

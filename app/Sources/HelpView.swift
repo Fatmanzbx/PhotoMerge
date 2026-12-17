@@ -17,7 +17,7 @@ enum HelpContent {
 
         **2 · Duplicates.** Every photo it has more than one copy of, with the copy it keeps and why. The kept copy takes its date, time zone and place from all its copies together. *How alike is a duplicate?* sets how loosely photos are matched, tried on your photos before you apply it. Look-alikes it will not decide on its own — one shot, edited — wait under *Edited copies* for your say.
 
-        **3 · Time & place.** *Worked out for you* shows how many photos have a date, a time zone and a place, the few things put to you (a time that contradicts its place, a day whose zone is unclear), and how far a photo without GPS may borrow a place. Places the app worked out — from photos of the same day, a photo near in time, or the same folder — are gathered by area (50 km) so you can look them over: if a few are wrong, give them their real place under *Fill in by hand* first (they leave the area), then *Accept all* for the rest. *Fill in by hand* is a grid of the photos still missing a date or a place, and of those with a worked-out place: select many at once and give them a day, a place, or both. Take steps 2 and 3 in either order, as often as you like. Save opens once every photo has a date and a place — or once you choose to *leave the rest as they are*.
+        **3 · Time & place.** *Worked out for you* shows how many photos have a date, a time zone and a place, the few things put to you (a time that contradicts its place, a day whose zone is unclear), and how far a photo without GPS may borrow a place. Places the app worked out — from photos of the same day, a photo near in time, or the same folder — are gathered by area (50 km) so you can look them over: if a few are wrong, give them their real place under *Fill in by hand* first (they leave the area), then *Accept all* for the rest. *Fill in by hand* is a grid of the photos still missing a date or a place, and of those with a worked-out place: select many at once and give them a day, a place, or both. Take steps 2 and 3 in either order, as often as you like. All of this is optional: Save is open as soon as your photos are read.
 
         **4 · Save.** Either a clean new library, or a tidy-up in place. Nothing is changed before this step.
         """)),
@@ -158,7 +158,7 @@ struct WelcomeSheet: View {
             VStack(alignment: .leading, spacing: D.Space.m) {
                 row("photo.on.rectangle.angled", L("Add your photos"), L("Folders, drives, a Google Takeout, your Photos library."))
                 row("square.on.square", L("Sort out duplicates"), L("The best copy of each is kept, with what every copy knew."))
-                row("calendar.badge.clock", L("Give every photo a time and place"), L("Worked out for you where it can be; fill in the rest by hand, many at once."))
+                row("calendar.badge.clock", L("Dates and places, if you like"), L("Worked out for you where it can be. Fill in the rest by hand, or skip it."))
                 row("lock.shield", L("Nothing changes until you save"), L("Every choice can be undone with ⌘Z. Nothing leaves your Mac."))
             }
             Button(L("Get started")) { dismiss() }

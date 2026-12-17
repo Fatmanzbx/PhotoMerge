@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 
 /// The default window: one flow, four steps across the top. Add photos →
 /// Duplicates → Time & place → Save. Duplicates and Time & place can be taken in
-/// either order and revisited as often as needed; Save opens once every photo has
-/// a date and a place, or the person has chosen to leave the rest as they are.
+/// either order and revisited as often as needed. Save opens as soon as photos are
+/// read: a date and a place for every photo is welcome, never required (the owner's
+/// call, Dec 2026 — people come to remove duplicates).
 /// Every pane is also under View → Advanced Tools.
 struct GuidedView: View {
     @EnvironmentObject var engine: Engine
@@ -49,7 +50,7 @@ struct StepBar: View {
     private func reachable(_ s: Guide.Step) -> Bool {
         switch s {
         case .add:  return true
-        case .save: return engine.stats.assets > 0 && engine.missingSettled
+        case .save: return engine.stats.assets > 0
         default:    return engine.stats.assets > 0
         }
     }
@@ -58,7 +59,10 @@ struct StepBar: View {
         guard engine.stats.assets > 0 else { return 0 }
         switch s {
         case .duplicates: return engine.undecidedEdits
-        case .places:     return engine.audit.count + engine.ballots.count + (engine.missingSettled ? 0 : engine.missing.either)
+        // the same number as the "Worked out for you" tab: questions only the person
+        // can answer. Photos without a date or place are the heading's number, and
+        // optional, so they do not make the step look unfinished.
+        case .places:     return engine.placeQuestions
         default:          return 0
         }
     }
@@ -107,9 +111,7 @@ struct StepBar: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!reachable(s))
-                .help(s == .save && !reachable(s) && engine.stats.assets > 0
-                      ? L("Give every photo a date and a place first — or, on Time & place, choose to leave the rest as they are.")
-                      : "")
+                .help(s != .add && !reachable(s) ? L("Add photos first.") : "")
             }
         }
         .padding(.vertical, D.Space.m)
@@ -341,7 +343,7 @@ struct DuplicatesStep: View {
                     }
                 }
                 if engine.undecidedEdits > 0 {
-                    Button(L("Keep them all as separate photos")) { engine.keepAllSeparate() }
+                    Button(L("Keep all \(engine.undecidedEdits) edited pair\(engine.undecidedEdits == 1 ? "" : "s") as separate photos")) { engine.keepAllSeparate() }
                         .disabled(engine.progress.running)
                         .help(L("Say “different” to every edited copy still undecided. ⌘Z undoes it."))
                 }
@@ -375,7 +377,9 @@ struct DuplicatesStep: View {
     private var title: String {
         let s = engine.stats
         if s.duplicates > 0 {
-            return L("\(s.duplicates.formatted()) duplicate cop\(s.duplicates == 1 ? "y" : "ies") · \(byteString(s.wastedBytes)) recoverable")
+            // the photos count is the Groups tab's own number, so the two agree
+            let g = max(engine.groupsTotal, engine.groups.count)
+            return L("\(s.duplicates.formatted()) extra cop\(s.duplicates == 1 ? "y" : "ies") of \(g.formatted()) photo\(g == 1 ? "" : "s") · \(byteString(s.wastedBytes)) to free")
         }
         return engine.progress.running ? L("Looking for duplicates…") : L("No duplicate copies found")
     }
@@ -402,6 +406,7 @@ struct PlacesStep: View {
     /// Anything the automatic side still needs the person for: contradictions,
     /// unclear days, and places worked out but not yet accepted.
     private var autoOpen: Int { engine.audit.count + engine.ballots.count + engine.workedOutPlaces }
+    private var questions: Int { engine.placeQuestions }
 
     var body: some View {
         let s = engine.stats
@@ -409,7 +414,7 @@ struct PlacesStep: View {
             VStack(alignment: .leading, spacing: D.Space.m) {
                 StepHeading(title: title, detail: detail)
                 Segments(selection: $mode, items: [
-                    (Mode.auto, autoOpen > 0 ? L("Worked out for you  (\(autoOpen.formatted()))") : L("Worked out for you")),
+                    (Mode.auto, questions > 0 ? L("Worked out for you  (\(questions.formatted()))") : L("Worked out for you")),
                     (Mode.manual, engine.missing.either > 0 ? L("Fill in by hand  (\(engine.missing.either.formatted()))") : L("Fill in by hand"))])
             }
             .padding(24)
@@ -437,7 +442,6 @@ struct PlacesStep: View {
                     Label(L("Continue to Save"), systemImage: "arrow.right")
                 }
                 .buttonStyle(.bigProminent).controlSize(.extraLarge)
-                .disabled(!engine.missingSettled)
             }
         }
         // Nothing automatic left to decide but photos still missing: open on the grid.
@@ -459,10 +463,10 @@ struct PlacesStep: View {
     }
     private var footerNote: String? {
         let m = engine.missing
-        guard m.either > 0 else { return autoOpen > 0 ? L("\(autoOpen) thing\(autoOpen == 1 ? "" : "s") under Worked out for you would like your say — or carry on.") : nil }
+        guard m.either > 0 else { return questions > 0 ? L("\(questions) question\(questions == 1 ? "" : "s") under Worked out for you — answer, or carry on to Save.") : nil }
         let parts = [m.date > 0 ? L("\(m.date.formatted()) without a date") : nil,
                      m.place > 0 ? L("\(m.place.formatted()) without a place") : nil].compactMap { $0 }.joined(separator: L(", "))
-        return engine.missingSettled ? L("Left as they are: \(parts).") : parts + L(".")
+        return engine.missingSettled ? L("Left as they are: \(parts).") : parts + L(". Optional: you can save without them.")
     }
 }
 
@@ -481,7 +485,7 @@ struct AutoPlaces: View {
                     CoverageCard(title: L("Dated"), have: s.dated, total: s.assets,
                                  note: s.guessedTime > 0 ? L("\(s.guessedTime) from the file's timestamp only") : L("all read from the photo"))
                     CoverageCard(title: L("Time zone"), have: s.zoned, total: s.assets,
-                                 note: L("a date without a zone cannot be ordered against another zone"))
+                                 note: L("tells apart a morning in Tokyo from the same clock time at home"))
                     CoverageCard(title: L("Placed"), have: s.located, total: s.assets,
                                  note: s.inferredPlace > 0 ? L("\(s.inferredPlace) worked out from the same day") : L("all measured"))
                 }
@@ -586,12 +590,12 @@ struct SaveStep: View {
                 StepHeading(title: L("Save the result"), detail: summary)
                 HStack(alignment: .top, spacing: D.Space.m) {
                     option(.copy, icon: "square.and.arrow.down.on.square", title: L("Save a clean library"),
-                           text: L("A new folder with one file per photo — duplicates left out, dates, time zones and places written in. Keep your originals, or, if space is short, move them in so the disk never fills."))
+                           text: L("A new folder with one file per photo, named by when it was taken — duplicates left out, dates and places written in. Your originals stay as they are unless you choose to move them."))
                     option(.tidy, icon: "trash", title: L("Tidy in place"),
                            text: L("Move the extra copies to the Trash, where you can put them back. Nothing else changes."))
                 }
                 switch choice {
-                case .copy: WriteView().frame(minHeight: 620)
+                case .copy: WriteView(showIntro: false).frame(minHeight: 620)
                 case .tidy: TidyView()
                 case nil: EmptyView()
                 }
@@ -600,7 +604,15 @@ struct SaveStep: View {
             .frame(maxWidth: 1150, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .onAppear { if choice == nil, engine.writtenCount > 0 { choice = .copy } }
+        .onAppear {
+            if choice == nil, engine.writtenCount > 0 { choice = .copy }
+            // dev aid, like PM_STEP: `PM_CHOICE=copy` or `tidy` opens that card
+            switch ProcessInfo.processInfo.environment["PM_CHOICE"] {
+            case "copy": choice = .copy
+            case "tidy": choice = .tidy
+            default: break
+            }
+        }
     }
 
     private var summary: String {

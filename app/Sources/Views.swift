@@ -413,14 +413,16 @@ struct GroupRow: View {
                 HStack(spacing: D.Space.s) {
                     Text(L("\(group.size) copies"))
                         .font(.system(size: 22, weight: .medium))
-                    Badge(text: methodLabel, color: .secondary)
+                    Badge(text: methodLabel, color: .secondary).help(methodHelp)
                 }
                 HStack(spacing: D.Space.s) {
                     Text(byteString(group.wasted))
                         .font(.system(size: 15).weight(.medium))
                         .foregroundStyle(D.attention)
                     if let t = group.localTime {
-                        Text(pretty(t)).font(.system(size: 15)).foregroundStyle(.secondary)
+                        // a file's own date is when it was copied, not taken: said so
+                        Text(group.timeSource?.hasPrefix("mtime") == true ? L("file date \(pretty(t))") : pretty(t))
+                            .font(.system(size: 15)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -436,6 +438,16 @@ struct GroupRow: View {
         case "same recording": return L("VIDEO")
         case "chosen":         return L("YOUR CALL")
         default:               return L("SIMILAR")
+        }
+    }
+
+    private var methodHelp: String {
+        switch group.method {
+        case "exact":          return L("Every byte the same.")
+        case "same image":     return L("The same pixels, saved in another file format or with other metadata.")
+        case "same recording": return L("The same video in every file.")
+        case "chosen":         return L("You said these are one photo.")
+        default:               return L("The same picture, resized or re-compressed; checked pixel by pixel and by when it was taken.")
         }
     }
 }

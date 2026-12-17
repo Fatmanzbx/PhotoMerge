@@ -1,8 +1,8 @@
 import Foundation
 
 /// The guided path: Add photos → Duplicates → Time & place → Save. Duplicates and
-/// Time & place can be taken in either order and revisited; Save opens once every
-/// photograph has a date and a place, or the person has chosen to leave the rest.
+/// Time & place can be taken in either order and revisited; Save opens as soon as
+/// photographs are read — dates and places are welcome, never required.
 /// The cards below summarise what needs attention, as a testable model; the
 /// advanced panes remain for those who want them.
 enum Guide {

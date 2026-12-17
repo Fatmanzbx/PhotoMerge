@@ -238,7 +238,9 @@ struct Ring: View {
                         style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.5), value: fraction)
-            Text("\(Int((fraction * 100).rounded()))%")
+            // rounded down, as every other percentage in the app: 34 of 37 is 91 % here
+            // and on the Save page alike, and 100 % means every one
+            Text("\(Int((fraction * 100 + 1e-9).rounded(.down)))%")
                 .font(.system(size: size * 0.29, weight: .semibold, design: .rounded))
                 .monospacedDigit()
         }

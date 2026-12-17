@@ -35,10 +35,11 @@ directly — but SwiftUI's `@State` is a macro whose plugin ships only with Xcod
    unclear; how far a photo may borrow a place) or *Fill in by hand* (a grid of what is
    still missing or worked out, filled many at once — a place you enter replaces a
    worked-out one, so fix the odd ones out first, then accept the rest). Steps 2 and 3 can be taken in
-   either order and revisited; Save opens once every photo has a date and a place, or
-   you choose to leave the rest as they are.
-4. **Save** — *Save a clean library* (a new, verified copy) or *Tidy in place* (extra
-   copies to the Trash, restorable).
+   either order and revisited, and both are optional: Save opens as soon as photos are read.
+4. **Save** — *Save a clean library* (a new, verified copy; the moves for a full disk
+   sit under *More options for a full disk*) or *Tidy in place* (extra copies to the
+   Trash, restorable). *See every file…* lists the whole save first (`PlanList.swift`);
+   a results card sums it up afterwards.
 
 ⌘Z undoes any choice, app-wide; Help (⌘?) is built in and offline. **View → Advanced
 Tools** (⌥⌘A) shows every pane below.
@@ -97,6 +98,14 @@ Between them the UI can be driven and photographed from a script — SwiftUI exp
 nothing to AppleScript, and System Events' own `click at` times out against this app.
 Launch with `open --env PM_DEBUG=1 --stderr /tmp/pm.log build/PhotoMerge.app` for
 diagnostics.
+
+Most screens can be reached **without clicking at all**, which is safer on a machine
+someone is using (posted clicks and keys go to whatever window is in front):
+`open -g -n --env PM_CATALOG=<test catalog> --env PM_TRASH=<folder> --env …` with
+`PM_STEP=duplicates|places|save`, `PM_CHOICE=copy|tidy` (a Save card),
+`PM_LIST=before|after` (the file-by-file list), `PM_SAVE=1` (start a copy save into the
+destination already chosen; never a move), `PM_ANALYSE=1`, `PM_ADVANCED=1 PM_TAB=write`.
+`-g` keeps the app in the background; `screencapture -l <window id>` photographs it there.
 
 Driving it from a script failed in four distinct ways, each of which looked like an app
 bug: the window reopening elsewhere (remembered coordinates hit the wrong control), a
@@ -405,7 +414,9 @@ Tier C finds *candidates* by perceptual distance. Distance alone is not enough:
    one that rises is two photographs. Without any check, radius 4 merged **117 unrelated
    photographs spanning 2016–2026**, because A~B and B~C chains A to C transitively. A
    single 16×16 check was not enough either: it passed nine pairs of different photographs.
-3. **Best copy** — most pixels, then largest file, then a deterministic tiebreak.
+3. **Best copy** — a whole file before one cut short, then most pixels, then camera
+   data, then the original format over a conversion, then largest file, then a
+   deterministic tiebreak.
 
 Both failures above are real, were found by testing on a 10,913-file library, and have
 named regression tests in `Tests/main.swift`.

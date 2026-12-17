@@ -6,8 +6,15 @@ import AppKit
 /// consequences are visible first (PLAN §3: understand, then act).
 struct WriteView: View {
     @EnvironmentObject var engine: Engine
+    /// Off in the guided Save step, whose card above already says the same.
+    var showIntro = true
     @State private var confirmUndo = false
     @State private var confirmMove = false
+    /// The move choices, folded away: a copy is what most people want, and the two
+    /// moves are for a disk too full for one (UX G8).
+    @State private var showMove = false
+    /// The whole save, file by file: before (`false`) or after (`true`).
+    @State private var listing: Bool? = nil
 
     var body: some View {
         // After a complete move there is nothing left to analyse, but there is a library:
@@ -18,7 +25,8 @@ struct WriteView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: D.Space.l) {
-                    intro
+                    if let r = engine.actReport, !engine.progress.running { results(r) }
+                    if showIntro { intro }
                     originals
                     destination
                     if let s = engine.actSummary { summary(s) }
@@ -29,7 +37,67 @@ struct WriteView: View {
                 .padding(20)
                 .frame(maxWidth: 1150, alignment: .leading)
             }
-            .onAppear { engine.loadAct() }
+            .onAppear {
+                engine.loadAct(); if engine.actMode.move { showMove = true }
+                // dev aid: `PM_LIST=before` or `after` opens the file-by-file list
+                switch ProcessInfo.processInfo.environment["PM_LIST"] {
+                case "before": listing = false
+                case "after": listing = true
+                default: break
+                }
+            }
+            .sheet(isPresented: Binding(get: { listing != nil }, set: { if !$0 { listing = nil } })) {
+                PlanSheet(done: listing ?? false)
+            }
+        }
+    }
+
+    /// What the save just did, in one place (UX G5): the status line alone was easy
+    /// to miss and said nothing about what was left out or where originals went.
+    private func results(_ r: Act.Report) -> some View {
+        let last = engine.lastSave
+        let move = last?.mode.move ?? false
+        let n = r.written + r.moved
+        let title = r.stopped ? L("Stopped — \(n) saved so far. Continue whenever you like.")
+            : r.failed > 0 ? L("Saved \(n) photo\(n == 1 ? "" : "s"); \(r.failed) could not be")
+            : L("Your clean library is ready")
+        return Card {
+            VStack(alignment: .leading, spacing: D.Space.m) {
+                Label(title, systemImage: r.failed > 0 || r.stopped ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(r.failed > 0 || r.stopped ? D.attention : D.keep)
+                HStack(spacing: 22) {
+                    Metric(value: "\(n)", label: move ? L("files moved in") : L("files written and checked"), tint: D.keep)
+                    if let l = last, l.leftOut > 0 {
+                        Metric(value: "\(l.leftOut)", label: L("extra copies left out"))
+                        Metric(value: byteString(l.leftOutBytes), label: L("not copied"))
+                    }
+                    if r.failed > 0 { Metric(value: "\(r.failed)", label: L("not written"), tint: D.attention) }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    if !move {
+                        line("lock.shield", L("Your originals were not touched."), show: true)
+                    } else if last?.mode.removal == .trash {
+                        line("trash", L("\(r.released + r.extras.moved) originals and extra copies are in the Trash. Put them back under Tidy in place, or from the Trash."), show: r.released + r.extras.moved > 0)
+                    } else {
+                        line("xmark.bin", L("\(r.released + r.extras.moved) originals and extra copies were removed, each only after its copy was checked."), show: r.released + r.extras.moved > 0)
+                    }
+                    line("questionmark.folder", L("\(r.parked) look-alike\(r.parked == 1 ? "" : "s") set aside in “\(((r.parkFolder ?? "") as NSString).lastPathComponent)” for you to check."), show: r.parked > 0)
+                    line("photo.on.rectangle", L("\(r.leftInPhotos) copied out of your Photos library, which is never changed."), show: r.leftInPhotos > 0)
+                    line("exclamationmark.triangle", L("\(r.notReleased) original\(r.notReleased == 1 ? "" : "s") could not be removed and \(r.notReleased == 1 ? "is" : "are") in both places."), show: r.notReleased > 0)
+                    line("arrow.uturn.backward", move ? L("Undo removes what this save wrote and puts moved photos back.")
+                                                      : L("Undo removes the files this save wrote, and nothing else."), show: n > 0)
+                }
+                HStack(spacing: D.Space.m) {
+                    if let root = engine.outputRoot, n > 0 {
+                        Button(L("Show in Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: root)) }
+                            .buttonStyle(.bigProminent)
+                    }
+                    Button(L("See every file…")) { listing = true }
+                    if engine.writtenCount > 0 { Spacer(); undoControl }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -73,10 +141,21 @@ struct WriteView: View {
                 VStack(alignment: .leading, spacing: D.Space.m) {
                     row(!m.move, L("Keep them — make a copy"),
                         L("Nothing in your folders changes. Needs free space for the whole clean library.")) { set(false, .trash) }
-                    row(m.move && m.removal == .delete, L("Move — remove each original once its copy is checked"),
-                        L("Uses the least space: the space in use stays about level, and ends lower by the extra copies. Removed originals do not go to the Trash and cannot be brought back.")) { set(true, .delete) }
+                    // a plain button, not a DisclosureGroup: whether a click on that
+                    // control's label toggles it differs between macOS releases
+                    Button { withAnimation(.easeOut(duration: 0.15)) { showMove.toggle() } } label: {
+                        Label(m.move ? L("More options for a full disk — a move is chosen") : L("More options for a full disk"),
+                              systemImage: showMove ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if showMove {
+                    VStack(alignment: .leading, spacing: D.Space.m) {
                     row(m.move && m.removal == .trash, L("Move — send originals to the Trash"),
                         L("You can put them back. The Trash keeps their space until you empty it, so this needs about as much free space as a copy.")) { set(true, .trash) }
+                    row(m.move && m.removal == .delete, L("Move — remove each original once its copy is checked"),
+                        L("Uses the least space: the space in use stays about level, and ends lower by the extra copies. Removed originals do not go to the Trash and cannot be brought back.")) { set(true, .delete) }
                     if m.move {
                         Divider()
                         VStack(alignment: .leading, spacing: 6) {
@@ -95,6 +174,9 @@ struct WriteView: View {
                             line("photo.on.rectangle", L("\(x.inPhotos) extra cop\(x.inPhotos == 1 ? "y" : "ies") inside a Photos library stay there — nothing is ever taken out of one"), show: x.inPhotos > 0)
                             line("arrow.triangle.2.circlepath", L("A move that is stopped can be continued: every step is recorded before it is taken."), show: true)
                         }
+                    }
+                    }
+                    .padding(.leading, D.Space.l)
                     }
                 }
                 .disabled(engine.progress.running)
@@ -116,7 +198,7 @@ struct WriteView: View {
                         Text(e).font(.system(size: 15)).foregroundStyle(D.attention)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if engine.outputRoot != nil, engine.actSpace.need > 0 {
-                        Text(L("Needs about \(byteString(engine.actSpace.need)) free here; \(byteString(engine.actSpace.free)) is free."))
+                        Text(L("Needs about \(byteString(engine.actSpace.need)) free here, including 1 GB kept spare so your Mac keeps running; \(byteString(engine.actSpace.free)) is free."))
                             .font(.system(size: 15)).foregroundStyle(.secondary)
                     }
                     if let other = engine.actOtherLibrary, !engine.actReplacing {
@@ -159,8 +241,10 @@ struct WriteView: View {
                              show: s.zonesWorkedOut > 0, inferred: true)
                         line("questionmark.folder", L("\(s.undated) go to Undated/ under their own names — no date to go by"),
                              show: s.undated > 0)
-                        line("clock.badge.questionmark", L("\(s.inUTC) are named in UTC (…Z) — their instant is exact, their zone unknown"),
+                        line("clock.badge.questionmark", L("\(s.inUTC) \(s.inUTC == 1 ? "has" : "have") no known time zone, so \(s.inUTC == 1 ? "its name uses" : "their names use") UTC time, ending in Z"),
                              show: s.inUTC > 0)
+                        line("textformat", L("Every file is renamed by when it was taken: \(s.exampleFrom) becomes \(s.exampleTo)"),
+                             show: !s.exampleFrom.isEmpty)
                         line("checkmark.seal", L("every date field is written, so no reader finds a stale one"), show: true)
                     }
                     if !s.sample.isEmpty {
@@ -169,6 +253,8 @@ struct WriteView: View {
                             ForEach(s.sample, id: \.self) {
                                 Text($0).font(.system(size: 20, design: .monospaced)).foregroundStyle(.secondary)
                             }
+                            Button(L("See every file, and every copy left out…")) { listing = false }
+                                .buttonStyle(.link).font(.system(size: 17)).padding(.top, 4)
                         }
                     }
                 }
@@ -245,21 +331,29 @@ struct WriteView: View {
             } message: { Text(moveDetail) }
             }
 
-            if let r = engine.outputRoot, engine.writtenCount > 0 {
+            // with the results card showing, Show in Finder and Undo live there
+            if let r = engine.outputRoot, engine.writtenCount > 0, !showingResults {
                 Button(L("Show in Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: r)) }
                 Spacer()
-                if confirmUndo {
-                    Text(L("Remove the \(engine.writtenCount) written files?")).font(.system(size: 18))
-                    Button(L("Remove"), role: .destructive) { confirmUndo = false; engine.undoWrite() }
-                    Button(L("Keep")) { confirmUndo = false }
-                } else {
-                    Button(L("Undo…")) { confirmUndo = true }
-                        .help(engine.writtenCount > 0 && engine.stats.assets == 0
-                              ? L("Photos moved in unchanged go back where they came from. A rewritten copy is removed only while its original is back in place — put originals back from the Trash first.")
-                              : L("Removes the files this wrote — only those still exactly as written. Your originals are not involved."))
-                        .disabled(engine.progress.running)
-                }
+                undoControl
             }
+        }
+    }
+
+    private var showingResults: Bool { engine.actReport != nil && !engine.progress.running }
+
+    /// Undo, asked twice: the button, then what it will remove.
+    @ViewBuilder private var undoControl: some View {
+        if confirmUndo {
+            Text(L("Remove the \(engine.writtenCount) written files?")).font(.system(size: 18))
+            Button(L("Remove"), role: .destructive) { confirmUndo = false; engine.undoWrite() }
+            Button(L("Keep")) { confirmUndo = false }
+        } else {
+            Button(L("Undo…")) { confirmUndo = true }
+                .help(engine.writtenCount > 0 && engine.stats.assets == 0
+                      ? L("Photos moved in unchanged go back where they came from. A rewritten copy is removed only while its original is back in place — put originals back from the Trash first.")
+                      : L("Removes the files this wrote — only those still exactly as written. Your originals are not involved."))
+                .disabled(engine.progress.running)
         }
     }
 
@@ -295,5 +389,80 @@ struct WriteView: View {
                 }
             }
         }
+    }
+}
+
+/// Every file of a save, before or after: each photo and its name in the clean
+/// library, each extra copy left out and the photo it copies (UX G6). Read from the
+/// catalog; writes nothing unless the person saves the list as a CSV.
+struct PlanSheet: View {
+    @EnvironmentObject var engine: Engine
+    @Environment(\.dismiss) private var dismiss
+    let done: Bool
+    @State private var rows: [PlanList.Row]? = nil
+    @State private var part: Part = .photos
+    enum Part { case photos, leftOut, parked }
+
+    private struct Line: Identifiable { let id: Int; let row: PlanList.Row }
+
+    var body: some View {
+        let all = rows ?? []
+        let photos = all.filter { $0.kind == .photo || $0.kind == .clip }
+        let left = all.filter { $0.kind == .leftOut }
+        let parked = all.filter { $0.kind == .parked }
+        let shown = part == .photos ? photos : part == .leftOut ? left : parked
+        VStack(alignment: .leading, spacing: D.Space.m) {
+            Text(done ? L("What this save did") : L("What saving will do"))
+                .font(.system(size: 26, weight: .semibold))
+            Text(done ? L("Every file now in the clean library, and every extra copy that was left out.")
+                      : L("Nothing has been written yet. Each photo, and the name it will have in the clean library; each extra copy, and the photo it is a copy of."))
+                .font(.system(size: 16)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if rows == nil {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Picker("", selection: $part) {
+                    // photos as counted everywhere else; a Live Photo's clip is listed, not counted
+                    Text(L("Photos  \(photos.filter { $0.kind == .photo }.count)")).tag(Part.photos)
+                    Text(L("Extra copies left out  \(left.count)")).tag(Part.leftOut)
+                    if !parked.isEmpty { Text(L("Set aside to check  \(parked.count)")).tag(Part.parked) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Table(shown.enumerated().map { Line(id: $0.offset, row: $0.element) }) {
+                    TableColumn(L("File")) { l in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((l.row.source as NSString).lastPathComponent)
+                            Text((l.row.source as NSString).deletingLastPathComponent)
+                                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                        }
+                        .help(l.row.source)
+                    }
+                    TableColumn(part == .leftOut ? L("Copy of (kept)") : part == .parked ? L("Set aside as") : L("In the clean library")) { l in
+                        if part == .leftOut {
+                            Text((l.row.kept as NSString).lastPathComponent).help(l.row.kept)
+                        } else {
+                            Text(part == .parked ? (l.row.target as NSString).lastPathComponent : l.row.target)
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(l.row.kind == .clip ? .secondary : .primary)
+                                .help(l.row.kind == .clip ? L("Live Photo clip, beside its still") : l.row.target)
+                        }
+                    }
+                }
+                if part == .leftOut, !left.isEmpty {
+                    Text(done && engine.lastSave?.mode.move == true
+                         ? L("In a move, identical extra copies are removed or sent to the Trash as chosen; look-alikes are set aside unless you chose otherwise.")
+                         : L("Extra copies are not copied into the clean library. They stay where they are."))
+                        .font(.system(size: 14)).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Button(L("Save the list as a spreadsheet (CSV)…")) { engine.saveList(all, done: done) }
+                    .disabled(all.isEmpty)
+                Spacer()
+                Button(L("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 820, idealWidth: 920, minHeight: 560, idealHeight: 640)
+        .task { rows = await engine.planRows(done: done) }
     }
 }

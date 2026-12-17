@@ -117,6 +117,11 @@ final class Engine: ObservableObject {
         // dev aid: `open --env PM_ANALYSE=1 …` starts reading at launch, as pressing
         // Read them would — so a run can be started without any synthetic input.
         if ProcessInfo.processInfo.environment["PM_ANALYSE"] != nil { step = .add; analyse() }
+        // dev aid: `PM_SAVE=1` starts the save at launch, as pressing Write merged copy
+        // would — a copy only, into the destination already chosen; never a move.
+        if ProcessInfo.processInfo.environment["PM_SAVE"] == "1", outputRoot != nil, !actMode.move {
+            Task { @MainActor in self.startWrite() }
+        }
         // dev aid, like PM_TAB: `open -g --env PM_STEP=save …`
         if let st = ProcessInfo.processInfo.environment["PM_STEP"],
            let s = Guide.Step.allCases.first(where: { "\($0)" == st }) { step = s }
@@ -598,6 +603,9 @@ final class Engine: ObservableObject {
     @Published var actOtherLibrary: String?
     /// The person has said the other library may be let go.
     @Published var actReplacing = false
+    /// The last save, as it began: where, how, and what it left out — for the
+    /// results card when it ends (the catalog changes under a move).
+    @Published var lastSave: (root: String, mode: Act.Mode, leftOut: Int, leftOutBytes: Int)?
     /// What a move would take out of the source folders first.
     @Published var moveExtras: (identical: Int, lookAlikes: Int, bytes: Int, lookAlikeBytes: Int, inPhotos: Int) = (0, 0, 0, 0, 0)
 
@@ -689,6 +697,7 @@ final class Engine: ObservableObject {
               actOtherLibrary == nil || actReplacing else { return }
         progress = Progress(stage: actMode.move ? "moving" : "writing", running: true)
         notice = nil; actReport = nil
+        lastSave = (root, actMode, stats.duplicates, stats.wastedBytes)
         stop = Ingest.Stop()
         let (stop, opts, mode, replacing) = (self.stop, actOptions, actMode, actReplacing)
         task = Task.detached(priority: .userInitiated) { [weak self] in
@@ -904,6 +913,10 @@ final class Engine: ObservableObject {
 
     /// Edited copies the person has not yet said same or different about.
     var undecidedEdits: Int { reviewPairs.filter { !$0.decided }.count }
+    /// Time & place questions only the person can answer: a time that contradicts its
+    /// place, a day whose zone the evidence cannot settle. The step's badge and its
+    /// "Worked out for you" tab both show this number.
+    var placeQuestions: Int { audit.count + ballots.count }
     /// Time & place is settled when nothing lacks a date or place, or the person
     /// chose to leave the rest — a choice that lapses if the set of them changes.
     var missingSettled: Bool { !openCards.contains { $0.kind == .missing } }
@@ -1181,6 +1194,36 @@ final class Engine: ObservableObject {
                 result = L("Export failed: \(error.localizedDescription)")
             }
             await MainActor.run { self?.notice = result }
+        }
+    }
+
+    // MARK: the save, file by file (UX G5, G6)
+
+    /// Every file a save would write and every extra copy it leaves out — or, with
+    /// `done`, what the save into the current library did.
+    func planRows(done: Bool) async -> [PlanList.Row] {
+        guard let c = catalog else { return [] }
+        let root = outputRoot
+        return await Task.detached(priority: .userInitiated) {
+            if done, let r = root { return PlanList.done(c, root: r) }
+            return PlanList.preview(c)
+        }.value
+    }
+
+    /// The list as a CSV, written only where the person chooses.
+    func saveList(_ rows: [PlanList.Row], done: Bool) {
+        let panel = NSSavePanel()
+        panel.title = done ? L("Save the list of what was saved") : L("Save the list of what will be saved")
+        panel.message = L("One row per file: where it is, its name in the clean library, or the photo it is an extra copy of.")
+        panel.nameFieldStringValue = done ? L("PhotoMerge — saved.csv") : L("PhotoMerge — to save.csv")
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try Data(PlanList.csv(rows).utf8).write(to: url, options: .atomic)
+            notice = L("Saved the list of \(rows.count) files to \(url.lastPathComponent).")
+        } catch {
+            notice = L("Could not save the list: \(error.localizedDescription)")
         }
     }
 
