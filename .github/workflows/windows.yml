@@ -21,6 +21,10 @@ jobs:
         with:
           dotnet-version: "11.0.x"
 
+      # Without ExifTool the tests that save a clean library are skipped.
+      - name: ExifTool
+        run: choco install exiftool --no-progress -y
+
       - name: Engine tests
         working-directory: win
         run: dotnet run --project tests/PhotoMerge.Tests -c Release

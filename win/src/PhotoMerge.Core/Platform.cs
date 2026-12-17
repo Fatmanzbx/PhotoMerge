@@ -135,7 +135,9 @@ public static class Platform
         [MarshalAs(UnmanagedType.LPWStr)] public string? lpszProgressTitle;
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    // Natural packing: shellapi.h packs this to 8 on 64-bit Windows (24 bytes) and to 1
+    // only on 32-bit, which PhotoMerge does not ship. Packed to 1 here, the call fails.
+    [StructLayout(LayoutKind.Sequential)]
     private struct SHQUERYRBINFO { public uint cbSize; public long i64Size; public long i64NumItems; }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -189,7 +191,8 @@ public static class Platform
         try { kind = new DriveInfo(root).DriveType; } catch { kind = DriveType.Unknown; }
         if (kind != DriveType.Fixed) throw new IOException("this drive has no Recycle Bin, so the file would be deleted for good");
         var q = new SHQUERYRBINFO { cbSize = (uint)Marshal.SizeOf<SHQUERYRBINFO>() };
-        if (SHQueryRecycleBinW(root, ref q) != 0) throw new IOException("this drive has no Recycle Bin");
+        var hr = SHQueryRecycleBinW(root, ref q);
+        if (hr != 0) throw new IOException($"this drive has no Recycle Bin (0x{hr:X8})");
 
         var size = new FileInfo(full).Length;
         // Windows deletes for good, silently, what its Recycle Bin will not take: refuse
