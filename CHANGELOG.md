@@ -1,5 +1,50 @@
 # Changes
 
+## 1.0.3 (unreleased)
+
+Everything since 1.0.2: the safety fixes from the December audit (`PLAN.md`), the move
+for nearly full disks, a Chinese option, and a pass to make the app simpler for someone
+using it for the first time.
+
+**Safety**
+- **A second save never deletes a clean copy because its original went away (D1, D2).**
+  In 1.0.2, freeing a memory card and saving again could remove the earlier clean copies,
+  by then the only ones. An unreadable folder no longer counts as "files gone".
+- **Look-alikes that differ in one place, same-second pairs and videos of equal length
+  are asked about instead of merged (D3, D4).**
+- **A file cut short never beats a whole copy, and Tidy leaves an extra copy that holds
+  the only date, place or camera name (D5).** The original format is kept over its
+  conversion.
+- Same input gives the same result (R2, R3); 12-hour screenshot names and clips with only
+  a movie-header date are read correctly (R1, R4, R5); a keeper change, a second
+  destination and links into a source are handled safely (D9, D10, R6, R7).
+
+**New**
+- **Move into the clean library** for a disk too full for a copy: each original leaves
+  only after its clean copy is written and checked, to the Trash or removed, as you choose.
+  Look-alikes not confirmed are set aside in a folder beside the library, never deleted.
+- **Move extra copies to the Trash from the Duplicates step**, for everything or one group.
+- **简体中文** under PhotoMerge → Language, switched at once.
+
+**Simpler for a first-time user**
+- **Save opens as soon as your photos are read.** Dates and places are optional; Save no
+  longer waits until every photo has both.
+- **See every file…** lists the whole save before anything is written: each photo and its
+  new name, each extra copy left out and the photo it copies. It can be saved as a CSV.
+- **A summary when a save ends**: files written and checked, extra copies left out and the
+  space they would have taken, what happened to the originals, anything not written, with
+  Show in Finder, the list, and Undo in one place.
+- **Renaming is said plainly**, with a real example from your photos.
+- **The moves sit under "More options for a full disk".** A copy stays the default.
+- Counts agree across screens: a step's badge is the number on its tab, and every
+  percentage is rounded the same way. The headline reads "4 extra copies of 3 photos".
+- Progress shows the time left on long runs. Dates taken only from a file's timestamp
+  say *file date*. Match labels (IDENTICAL, SIMILAR…) explain themselves on hover. The
+  space needed explains its 1 GB margin. Less jargon; no "10 cores" in the status bar.
+- README: one sentence, a before/after picture from a real run, three steps, "Is it safe?"
+  and questions. The DMG carries a plain-text *Read me first* instead of raw Markdown,
+  and each release lists its SHA-256 checksum.
+
 ## 1.0.2 — 2026-09-24
 
 The review's second round ([`review.md`](review.md), *Round 2*) checked 1.0.1 and found

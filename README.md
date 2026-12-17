@@ -2,41 +2,121 @@
 
 <img src="app/Resources/AppIcon-1024.png" width="112" align="right" alt="PhotoMerge icon">
 
-**Tidy a photo collection that has ended up in too many places** — a Mac, an iPad, a
-Google Takeout, old backup drives — into one clean library: every photo exactly once,
-the best copy of each, with the right date, time zone and place written into it.
+**PhotoMerge turns photos scattered over many folders into one clean library on your
+Mac: each photo once, named by the day it was taken, with its date and place written in.
+Your original folders stay as they are.**
 
-PhotoMerge runs entirely on your Mac. It never connects to the internet, changes nothing
-in your folders until you save, and then does only what you choose: a copy beside your
-originals, or — when disk space is short — a move that never needs the library's size again.
+<img src="docs/images/before-after.png" width="800" alt="Before: 42 files in 16 folders, including extra copies. After: 38 files in one library, one per photo, named by date; extra copies left out; a photo with no date keeps its name under Undated.">
+
+*A real run on the drawn sample library in this repository (`app/Tests/known_library.py`).*
+
+## Get started in 3 steps
+
+1. **Download** `PhotoMerge-1.0.3.dmg` from the
+   **[latest release](https://github.com/Fatmanzbx/PhotoMerge/releases/latest)**. Open it
+   and drag **PhotoMerge** into **Applications**.
+   The first time you open it, macOS says it can't check the app for malware. This happens
+   because PhotoMerge is free and open source and isn't sold through Apple, not because
+   anything is wrong with it. [Opening it the first time](#opening-it-the-first-time)
+   shows the one extra click.
+2. **Add your photos.** Drag in folders, a Google Takeout, an old backup drive, or click
+   **Add my Photos library**. PhotoMerge only reads them. It shows the duplicates it finds
+   and works out dates and places. Looking these over is optional.
+3. **Save.** Choose an empty folder and click **Write merged copy**. Before you do, **See
+   every file** lists each photo and its new name. Afterwards a summary shows what was
+   saved, and **Undo** removes the new library again.
+
+<img src="docs/images/app-duplicates.png" width="800" alt="The Duplicates step: 4 extra copies of 3 photos, the copy kept and why, with a Continue button.">
+
+macOS 14 Sonoma or newer, on Apple silicon. An Intel build is included but hasn't been
+tried on an Intel Mac yet. The full walkthrough is in **[Install and use](docs/GUIDE.md)**.
+
+## Is it safe for my photos?
+
+- **Nothing changes until you save.** Adding folders, reviewing duplicates and filling in
+  dates only reads your files.
+- **By default, saving makes a copy.** Your folders aren't touched. Every new file is read
+  back and checked against its original before it counts as saved.
+- **You see the whole plan first.** *See every file* lists every photo, the name it will
+  get, and every extra copy that will be left out. You can save the list as a spreadsheet.
+- **Everything can be undone.** Undo removes the files a save wrote, and only files still
+  exactly as written. Your choices in the app can be undone with ⌘Z.
+- **Removing anything is your choice.** Extra copies go to the Trash only when you press
+  a Trash button, and come back with ⌘Z or from the Trash. Moving originals into the new
+  library (for a nearly full disk) is a separate option: it asks first and says whether it
+  can be undone. Nothing is ever taken out of a Photos library.
+- **Offline.** No account, no upload, no network. The code is all here, under the MIT licence.
 
 ## What it does
 
-- **Finds duplicates, safely.** Byte-identical files, re-saves, resized and recompressed
-  copies — each candidate is checked against the pixels at two resolutions and the moment
-  it was taken, so burst frames and look-alikes are never merged. Edited copies (a crop, a
-  filter) are shown to you, not merged behind your back.
-- **Works out when and where.** It reads EXIF, video metadata, Google Takeout sidecars
-  and dates in filenames; fills gaps from photos taken nearby that day; derives time zones
-  exactly where a clock and an instant agree; and flags photos whose recorded time zone
-  contradicts where they were taken. Anything estimated is marked as such.
-- **Pairs Live Photos** by Apple's content identifier, so a still and its clip stay one
-  photo.
-- **Lets you fill in the rest** — select many photos at once and give them a day and a
-  place (a city name or coordinates), offline.
-- **Saves the result** as a new, verified library (`2019/07/20190714_120000.jpg`, every
-  date field written, each file read back and checked against its original), or tidies in
-  place by moving extra copies to the Trash, where they can be put back.
+- **Finds duplicates.** Identical files, re-saves, resized and re-compressed copies are
+  found and the best copy is kept. Burst shots and edited versions are never merged
+  without asking you: you see them side by side and decide.
+- **Works out when and where.** It reads the date and place from each photo, from Google
+  Takeout's `.json` files and from file names. It fills gaps from photos taken nearby the
+  same day, and marks anything worked out that way as an estimate.
+- **Keeps Live Photos together**, the still and its short video as one photo.
+- **Lets you fill in the rest** by hand: select many photos and give them a day and a
+  place (a city name works), all offline.
+- **Saves a clean library**: `2021/01/20210110_100000.jpg`, one file per photo, with
+  every date field written. Photos with no date keep their own names under `Undated/`.
+  Or, if you'd rather not make a new library, **Tidy in place** moves just the extra
+  copies to the Trash.
 
-## Download and install
+## Opening it the first time
 
-Get `PhotoMerge-<version>.dmg` from the **[latest release](https://github.com/Fatmanzbx/PhotoMerge/releases/latest)**, open
-it and drag PhotoMerge into Applications. The app is not signed with a paid Apple
-certificate, so the first launch takes one extra step: on macOS 15 and later, System
-Settings → Privacy & Security → **Open Anyway**; on macOS 14, right-click → Open. macOS 14
-or newer; Apple silicon, with an Intel build that has not yet been tested on an Intel Mac.
+PhotoMerge isn't signed with a paid Apple Developer ID. macOS therefore blocks the first
+launch until you allow it once:
 
-**[Install and use →](docs/GUIDE.md)** walks through the four steps.
+- **macOS 15 Sequoia and later:** double-click PhotoMerge and click **Done** in the warning.
+  Open **System Settings → Privacy & Security**, scroll down to *Security*, and next to
+  *"PhotoMerge" was blocked* click **Open Anyway**. Confirm with your password or Touch ID.
+- **macOS 14 Sonoma:** right-click PhotoMerge in Applications, choose **Open**, then click
+  **Open** again.
+
+If macOS says the app *"is damaged and can't be opened"*, the download is still
+quarantined. Run this once in Terminal, then open it again:
+
+```sh
+xattr -d com.apple.quarantine /Applications/PhotoMerge.app
+```
+
+Not comfortable with that? You can build the app from this source yourself (below).
+Each release also lists the SHA-256 checksum of its download.
+
+## Questions
+
+**Will it change my Photos library?** No. PhotoMerge can read it and copy photos out of it,
+but it never moves, deletes or edits anything inside it.
+
+**How much disk space does it need?** A copy needs room for the photos you keep (extra
+copies aren't copied). The Save step shows how much is needed and how much is free. If
+there isn't room, *More options for a full disk* moves originals into the new library
+instead, so your disk doesn't fill up.
+
+**Why are my files renamed?** So the library sorts by date in any app or folder view.
+The Save step shows a real example before you start, and *See every file* shows every
+new name.
+
+**What about photos with no date or place?** They're saved too: undated photos keep their
+names under `Undated/`, and photos without a place simply get none written. Filling them
+in is optional.
+
+**Windows?** A Windows version is being ported; it isn't released yet.
+
+## Build it yourself
+
+```sh
+brew install exiftool
+cd app
+./build.sh        # → build/PhotoMerge.app
+./test.sh         # engine tests, headless
+open build/PhotoMerge.app
+./make_dmg.sh 1.0.3   # universal build for macOS 14+ and dist/PhotoMerge-1.0.3.dmg
+```
+
+Needs macOS 14 or later and Xcode (for SwiftUI's macro plugin). See
+[`app/README.md`](app/README.md) for how it works inside.
 
 ## Repository
 
@@ -47,32 +127,16 @@ or newer; Apple silicon, with an Intel build that has not yet been tested on an 
 | [`CHANGELOG.md`](CHANGELOG.md) · [`review.md`](review.md) | What changed in each release, and the code review that drove 1.0.1. |
 | [`app/docs/`](app/docs/) | Its design: plan, roadmap, the lessons it inherited, and technical spikes. |
 | [`cli/`](cli/) | The original command-line tool (Python) the app grew out of, with its tests. |
-| [`docs/BUILDLOG.md`](docs/BUILDLOG.md) | The story of the first real merge — 25,471 files — and every edge case it hit. |
+| [`docs/BUILDLOG.md`](docs/BUILDLOG.md) | The story of the first real merge (25,471 files) and every edge case it hit. |
 | [`docs/history/`](docs/history/) | The first requirements and plans, and the v0 script. |
-
-## Build and run
-
-```sh
-brew install exiftool
-cd app
-./build.sh        # → build/PhotoMerge.app
-./test.sh         # engine tests, headless
-open build/PhotoMerge.app
-./make_dmg.sh 1.0.0   # a universal build for macOS 14+ and dist/PhotoMerge-1.0.0.dmg
-```
-
-Requires macOS 14 or later and Xcode (for SwiftUI's macro plugin). See
-[`app/README.md`](app/README.md) for how it works inside.
 
 ## Principles
 
 - **Your originals are safe by default.** Reading and reviewing change no file. Saving
-  makes a copy in a new folder unless you choose otherwise. If space is short you can move
-  instead: each original leaves only after its clean copy is written and checked, and
-  removing originals outright asks first. Nothing inside a Photos library is ever moved.
+  makes a copy in a new folder unless you choose otherwise.
 - **Read beats estimated, and estimated says so.** A guess that looks like a measurement is
   worse than a gap.
-- **When the evidence can't decide, you do** — and every decision can be taken back (⌘Z).
+- **When the evidence can't decide, you do.** And every decision can be taken back (⌘Z).
 - **Offline.** No network, no cloud service, no AI model. Place names come from a list
   inside the app.
 
@@ -82,9 +146,9 @@ Requires macOS 14 or later and Xcode (for SwiftUI's macro plugin). See
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`app/Resources/places.tsv`,
   built by `app/Tools/make_places.py`).
 - Writing metadata: [ExifTool](https://exiftool.org) by Phil Harvey, under the Perl
-  licence (GPL or Artistic). It is not in this repository; `build.sh` copies an installed
+  licence (GPL or Artistic). It isn't in this repository; `build.sh` copies an installed
   ExifTool into the app, unmodified, where it runs as a separate program.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Third-party data and tools keep their own licences, above.
+MIT, see [`LICENSE`](LICENSE). Third-party data and tools keep their own licences, above.
